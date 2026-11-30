@@ -5,6 +5,8 @@
 
 NSString *const ICCDomain = @"com.zuotian.iconcustom";
 NSString *const ICCPreferencesChangedNotification = @"com.zuotian.iconcustom/ReloadPrefs";
+NSString *const ICCListModeKey = @"listMode";
+NSString *const ICCNameRulesKey = @"nameRules";
 // Predecessor packages. Read once for value import; never written back.
 static NSString *const ICCLegacyCore = @"com.zuotian.customiconsize";
 static NSString *const ICCLegacyExtra = @"com.zuotian.iconsizeex";
@@ -17,12 +19,47 @@ static NSDictionary<NSString *, id> *ICCDefaults(void) {
     return @{ @"enabled": @NO,
               @"friendScale": @100, @"publicScale": @100,
               @"toolbarScale": @100, @"attachmentScale": @100,
-              @"bottomScale": @100, @"menuScale": @100, @"globalScale": @100 };
+              @"bottomScale": @100, @"menuScale": @100, @"globalScale": @100,
+              ICCListModeKey: @0, ICCNameRulesKey: @{} };
 }
 static double ICCMaximum(NSString *key) {
     return ([key isEqualToString:@"friendScale"] || [key isEqualToString:@"publicScale"]) ? 125.0 : 150.0;
 }
-static NSNumber *ICCSanitize(NSString *key, id value) {
+// Icon resource names are matched case-insensitively after stripping directory,
+// extension and @2x/@3x suffixes. No other transformation; never logged.
+NSString *ICCNormalizeIconName(NSString *raw) {
+    if (![raw isKindOfClass:NSString.class]) return nil;
+    NSString *name = [raw lastPathComponent];
+    name = [name stringByDeletingPathExtension];
+    if ([name hasSuffix:@"@2x"] || [name hasSuffix:@"@3x"])
+        name = [name substringToIndex:name.length - 3];
+    name = [name lowercaseString];
+    if (!name.length || name.length > 120) return nil;
+    NSCharacterSet *allowed = [NSCharacterSet alphanumericCharacterSet];
+    for (NSUInteger i = 0; i < name.length; ++i)
+        if (![allowed characterIsMember:[name characterAtIndex:i]]) return nil;
+    return name;
+}
+static id ICCSanitize(NSString *key, id value) {
+    if ([key isEqualToString:ICCListModeKey]) {
+        if (![value isKindOfClass:NSNumber.class]) return nil;
+        long mode = [value longValue];
+        return @(mode >= 0 && mode <= 2 ? mode : 0);
+    }
+    if ([key isEqualToString:ICCNameRulesKey]) {
+        if (![value isKindOfClass:NSDictionary.class]) return nil;
+        NSMutableDictionary *clean = [NSMutableDictionary dictionary];
+        for (NSString *raw in (NSDictionary *)value) {
+            NSString *name = ICCNormalizeIconName(raw);
+            id number = ((NSDictionary *)value)[raw];
+            if (!name || ![number isKindOfClass:NSNumber.class]) continue;
+            double percent = [number doubleValue];
+            if (!isfinite(percent)) continue;
+            clean[name] = @((long)round(fmax(50.0, fmin(150.0, percent))));
+            if (clean.count >= 200) break;
+        }
+        return [clean copy];
+    }
     if (![value isKindOfClass:NSNumber.class]) return nil;
     double number = [value doubleValue];
     if (!isfinite(number)) return nil;
@@ -44,7 +81,7 @@ static void ICCStore(NSString *domain, NSString *key, id value) {
 static void ICCSeed(NSString *domain, NSString *from, NSString *to) {
     id raw = ICCStored(domain, from);
     if (!raw) return;
-    NSNumber *sanitized = ICCSanitize(to, raw);
+    id sanitized = ICCSanitize(to, raw);
     if (!sanitized) return;
     ICCStore(ICCDomain, to, sanitized);
 }
@@ -70,7 +107,7 @@ void ICCReloadPreferences(void) {
     for (NSString *key in ICCDefaults()) {
         id object = ICCStored(ICCDomain, key);
         if (!object) continue;
-        NSNumber *sanitized = ICCSanitize(key, object);
+        id sanitized = ICCSanitize(key, object);
         if (sanitized) values[key] = sanitized;
     }
     @synchronized (ICCSettingsController.class) { ICCValues = [values copy]; }
@@ -81,6 +118,18 @@ NSDictionary<NSString *, id> *ICCPreferenceValues(void) {
     }
     ICCReloadPreferences();
     @synchronized (ICCSettingsController.class) { return ICCValues; }
+}
+NSInteger ICCListMode(void) {
+    id value = ICCPreferenceValues()[ICCListModeKey];
+    return [value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
+}
+NSInteger ICCNameRulePercent(NSString *normalizedName) {
+    NSString *key = ICCNormalizeIconName(normalizedName);
+    if (!key) return 0;
+    NSDictionary *rules = ICCPreferenceValues()[ICCNameRulesKey];
+    if (![rules isKindOfClass:NSDictionary.class]) return 0;
+    id value = rules[key];
+    return [value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
 }
 ICCConfig ICCCurrentConfig(void) {
     NSDictionary *values = ICCPreferenceValues();
@@ -103,7 +152,7 @@ static void ICCAnnounce(void) {
         (__bridge CFStringRef)ICCPreferencesChangedNotification, NULL, NULL, true);
 }
 BOOL ICCSavePreference(NSString *key, id value) {
-    NSNumber *sanitized = ICCSanitize(key, value);
+    id sanitized = ICCSanitize(key, value);
     if (!sanitized) return NO;
     ICCStore(ICCDomain, key, sanitized);
     ICCStore(ICCDomain, ICCSeededKey, @YES);

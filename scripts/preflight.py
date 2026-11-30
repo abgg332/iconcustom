@@ -23,7 +23,8 @@ FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCRu
          'Sources/ICCPreferences.m', 'Sources/ICCSettings.m', 'Sources/ICCRegistration.m']
 LAYOUT = 'layout/' + BUNDLE
 PAYLOAD = {DYLIB, FILTER, BUNDLE + '/AuthorAvatar.png', BUNDLE + '/Info.plist'}
-FILTER_VALUE = {'Filter': {'Bundles': ['com.tencent.xin']}}
+BUNDLES = ['com.tencent.xin', 'com.tencent.wx', 'com.tencent.qy.xin', 'com.tencent.mm.xin']
+FILTER_VALUE = {'Filter': {'Bundles': BUNDLES}}
 CONFLICTS = 'com.zuotian.customiconsize, com.zuotian.iconsizeex'
 # Runtime targets: four conversation/composer surfaces plus three interface surfaces.
 CORE_TARGETS = ['ContactsItemView', 'CommonMessageCellView', 'MMInputToolView',
@@ -117,6 +118,9 @@ def source(root):
     need(re.findall(r'ICC_INSTALL\("([^"]+)"', extra) == EXTRA_TARGETS, 'extra hook targets mismatch')
     need('ZTIS' not in core and 'ZTIS' not in extra, 'stale predecessor prefix in runtime')
     need('"ISE.h"' not in core and '"ISE.h"' not in extra, 'stale predecessor include')
+    registration = (root / 'Sources/ICCRegistration.m').read_text()
+    for bundle in BUNDLES:
+        need('@"' + bundle + '"' in registration, 'registration gate missing bundle: ' + bundle)
     prefs = (root / 'Sources/ICCPreferences.m').read_text()
     for key in SCALE_KEYS:
         need('@"' + key + '": @100' in prefs, 'missing preference default: ' + key)

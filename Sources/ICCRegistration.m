@@ -84,9 +84,20 @@ void ICCStartRegistration(void) {
             CFNotificationSuspensionBehaviorCoalesce);
     });
 }
+static BOOL ICCAllowedBundle(NSString *identifier) {
+    // Main WeChat plus multi-account / clone variants. The filter plist and this
+    // gate must stay in sync; a clone must pass both to inject and register.
+    static NSSet<NSString *> *allowed;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        allowed = [NSSet setWithArray:@[@"com.tencent.xin", @"com.tencent.wx",
+            @"com.tencent.qy.xin", @"com.tencent.mm.xin"]];
+    });
+    return identifier && [allowed containsObject:identifier];
+}
 __attribute__((constructor)) static void ICCLoad(void) {
     @autoreleasepool {
-        if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.tencent.xin"]) return;
+        if (!ICCAllowedBundle(NSBundle.mainBundle.bundleIdentifier)) return;
         dispatch_async(dispatch_get_main_queue(), ^{ ICCStartRegistration(); });
     }
 }

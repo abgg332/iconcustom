@@ -24,7 +24,6 @@
     _slider.minimumValue = 50;
     _slider.maximumValue = 150;
     _slider.continuous = NO;
-    _slider.accessibilityHint = @"调整后松开生效；轻点此行可以输入精确百分比";
     for (UIView *view in @[_titleLabel, _valueLabel, _slider]) {
         view.translatesAutoresizingMaskIntoConstraints = NO;
         [self.contentView addSubview:view];
@@ -46,6 +45,138 @@
 }
 @end
 
+// Icon-name black/white list editor, kept in this translation unit so the compiled
+// source set stays fixed. Uses only the shared preference API; no logging, no sampling.
+@interface ICCNameListController : UITableViewController
+@property(nonatomic, copy) NSArray<NSString *> *names;
+@end
+@implementation ICCNameListController
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"图标黑白名单";
+    self.navigationItem.rightBarButtonItem = self.editButtonItem;
+}
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self refresh]; }
+- (void)refresh {
+    NSDictionary *rules = ICCPreferenceValues()[ICCNameRulesKey];
+    self.names = [[rules isKindOfClass:NSDictionary.class] ? [rules allKeys]
+        sortedArrayUsingSelector:@selector(compare:)];
+    [self.tableView reloadData];
+}
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 3; }
+- (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (section == 0) return 3;
+    if (section == 1) return self.names.count ?: 1;
+    return 1;
+}
+- (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    return @[@"匹配模式", @"图标名称与大小", @""][section];
+}
+- (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) return @"白名单：只按名单中的图标与大小缩放；黑名单：名单中的图标不缩放，其余按比例。";
+    if (section == 1) return @"名称为微信图标资源名，不区分大小写，自动忽略扩展名与 @2x/@3x。";
+    return @"";
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 0) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"mode"] ?:
+            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"mode"];
+        cell.textLabel.text = @[@"关闭", @"白名单", @"黑名单"][indexPath.row];
+        cell.accessoryType = ICCListMode() == indexPath.row ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        return cell;
+    }
+    if (indexPath.section == 1) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"rule"] ?:
+            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"rule"];
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        if (!self.names.count) {
+            cell.textLabel.text = @"暂无条目";
+            cell.detailTextLabel.text = @"";
+        } else {
+            NSString *name = self.names[indexPath.row];
+            cell.textLabel.text = name;
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%%", ICCPreferenceValues()[ICCNameRulesKey][name]];
+        }
+        return cell;
+    }
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"add"] ?:
+        [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"add"];
+    cell.textLabel.text = @"添加图标名称与大小";
+    cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    cell.textLabel.textColor = UIColor.systemBlueColor;
+    return cell;
+}
+- (BOOL)tableView:(__unused UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    return indexPath.section == 1 && self.names.count > 0;
+}
+- (void)tableView:(__unused UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (style != UITableViewCellEditingStyleDelete || indexPath.section != 1 || indexPath.row >= self.names.count) return;
+    NSMutableDictionary *rules = [ICCPreferenceValues()[ICCNameRulesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+    [rules removeObjectForKey:self.names[indexPath.row]];
+    if (!ICCSavePreference(ICCNameRulesKey, rules)) { [self showSaveError]; return; }
+    [self refresh];
+}
+- (void)saveMode:(NSInteger)mode {
+    if (!ICCSavePreference(ICCListModeKey, @(mode))) [self showSaveError];
+    [self refresh];
+}
+- (void)promptRule:(NSString *)initialName percent:(NSInteger)percent {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:initialName ? @"编辑图标" : @"添加图标"
+        message:@"输入图标资源名与大小百分比（50–150）" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"图标名称，如 icons_filled_more2";
+        field.text = initialName ?: @"";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"百分比 50–150";
+        field.keyboardType = UIKeyboardTypeNumberPad;
+        field.text = [NSString stringWithFormat:@"%ld", (long)percent];
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        NSString *name = ICCNormalizeIconName(alert.textFields[0].text);
+        NSInteger value = alert.textFields[1].text.integerValue;
+        if (!name || value < 50 || value > 150) { [weakSelf showInvalidName]; return; }
+        NSMutableDictionary *rules = [ICCPreferenceValues()[ICCNameRulesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+        if (initialName && ![initialName isEqualToString:name]) [rules removeObjectForKey:initialName];
+        rules[name] = @(value);
+        if (!ICCSavePreference(ICCNameRulesKey, rules)) { [weakSelf showSaveError]; return; }
+        [weakSelf refresh];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)showInvalidName {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"输入无效"
+        message:@"图标名仅支持字母与数字，大小需为 50–150。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)showSaveError {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"设置未保存"
+        message:@"偏好写入未成功，已重新读取当前配置。请稍后重试。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+    [self refresh];
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == 0) { [self saveMode:indexPath.row]; return; }
+    if (indexPath.section == 1) {
+        if (!self.names.count) return;
+        NSString *name = self.names[indexPath.row];
+        NSInteger percent = [ICCPreferenceValues()[ICCNameRulesKey][name] integerValue];
+        [self promptRule:name percent:percent];
+        return;
+    }
+    [self promptRule:nil percent:100];
+}
+@end
+
 @interface ICCSettingsController ()
 @property(nonatomic) BOOL iccPreferenceRefreshScheduled;
 @end
@@ -58,7 +189,6 @@
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 80;
     [self.tableView registerClass:ICCScaleCell.class forCellReuseIdentifier:@"scale"];
-    self.tableView.tableHeaderView = [self authorHeader];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(preferencesChanged:)
         name:ICCPreferencesChangedNotification object:nil];
 }
@@ -67,50 +197,6 @@
     [super viewWillAppear:animated];
     ICCReloadPreferences();
     [self.tableView reloadData];
-}
-- (UIView *)authorHeader {
-    UIView *header = [UIView new];
-    UIImageView *avatar = [[UIImageView alloc] initWithImage:
-        [UIImage imageWithContentsOfFile:[ICCResourceBundle() pathForResource:@"AuthorAvatar" ofType:@"png"]]];
-    avatar.contentMode = UIViewContentModeScaleAspectFill;
-    avatar.layer.cornerRadius = 26;
-    avatar.clipsToBounds = YES;
-    avatar.isAccessibilityElement = NO;
-    UILabel *title = [UILabel new];
-    title.text = @"图标自定义";
-    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
-    title.adjustsFontForContentSizeCategory = YES; title.numberOfLines = 0;
-    UILabel *subtitle = [UILabel new];
-    subtitle.text = @"ZuoTian · 1.0.0";
-    subtitle.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
-    subtitle.adjustsFontForContentSizeCategory = YES;
-    subtitle.textColor = UIColor.secondaryLabelColor;
-    UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[title, subtitle]];
-    labels.axis = UILayoutConstraintAxisVertical; labels.spacing = 5;
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[avatar, labels]];
-    row.spacing = 14; row.alignment = UIStackViewAlignmentCenter;
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-    [header addSubview:row];
-    [NSLayoutConstraint activateConstraints:@[
-        [avatar.widthAnchor constraintEqualToConstant:52], [avatar.heightAnchor constraintEqualToConstant:52],
-        [row.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
-        [row.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20],
-        [row.topAnchor constraintEqualToAnchor:header.topAnchor constant:20],
-        [row.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-14]
-    ]];
-    return header;
-}
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    UIView *header = self.tableView.tableHeaderView;
-    if (!header) return;
-    CGFloat width = self.tableView.bounds.size.width;
-    CGFloat height = [header systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
-        withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height;
-    if (fabs(header.frame.size.height - height) > 0.5 || fabs(header.frame.size.width - width) > 0.5) {
-        header.frame = CGRectMake(0, 0, width, height);
-        self.tableView.tableHeaderView = header;
-    }
 }
 // Section 1 = conversation surfaces, section 2 = additional interface surfaces.
 - (NSArray<NSString *> *)keysForSection:(NSInteger)section {
@@ -137,9 +223,8 @@
     return titles[path.row];
 }
 - (BOOL)isSliderSection:(NSInteger)section { return section == 1 || section == 2; }
+- (BOOL)isNameListRow:(NSIndexPath *)path { return path.section == 2 && path.row == [self keysForSection:2].count; }
 - (void)preferencesChanged:(__unused NSNotification *)note {
-    // Save posts a synchronous local notification and may receive a Darwin echo.
-    // Never reload/rebind a table cell from inside its slider's event callback.
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self preferencesChanged:nil]; }); return;
     }
@@ -169,24 +254,31 @@
     });
 }
 - (void)scaleTrackingFinished:(__unused UISlider *)slider { [self preferencesChanged:nil]; }
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 5; }
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 4; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     NSInteger count = (NSInteger)[self keysForSection:section].count;
+    if (section == 2) count += 1;
     return count > 0 ? count : 1;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"总开关", @"会话与列表", @"界面图标", @"恢复默认", @"适配状态"][section];
-}
-- (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 0) return @"关闭时撤销本插件的全部缩放。七个比例默认均为 100%，不会自动改变微信外观。";
-    if (section == 1) return @"100% 为微信当前大小。头像支持 50–125%（行高固定，放太大只会互相重叠），输入栏与＋面板图标支持 50–150%。松开滑块生效；轻点该行可输入百分比。只缩放已识别的图像，不改文字、消息图片或原有点击区域。";
-    if (section == 2) return @"底栏指微信/通讯录/发现/我 四个标签的图标，长按菜单指长按消息弹出的操作图标，其他界面指发现页、我页面等列表里的功能图标。三者互相独立，支持 50–150%。";
-    if (section == 3) return @"重置仅清除本插件的开关与七个比例，不删除微信或其他插件的数据。";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"未知";
-    return [NSString stringWithFormat:@"当前微信 %@。会话与列表沿用 8.0.54 头部结构的运行时校验；界面图标基于真机 8.0.78 的视图结构证据。两侧都在类、方法签名或结构不符时直接跳过，不猜测、不改几何。", version];
+    return @[@"总开关", @"会话与列表", @"界面图标", @"恢复默认"][section];
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSDictionary *values = ICCPreferenceValues();
+    if ([self isNameListRow:indexPath]) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"namelist"] ?:
+            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"namelist"];
+        cell.textLabel.text = @"图标黑白名单";
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        NSDictionary *rules = values[ICCNameRulesKey];
+        NSUInteger count = [rules isKindOfClass:NSDictionary.class] ? ((NSDictionary *)rules).count : 0;
+        NSInteger mode = ICCListMode();
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %lu 个图标",
+            @[@"关闭", @"白名单", @"黑名单"][mode], (unsigned long)count];
+        cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
     if ([self isSliderSection:indexPath.section]) {
         ICCScaleCell *cell = [tableView dequeueReusableCellWithIdentifier:@"scale" forIndexPath:indexPath];
         NSString *key = [self keyAtIndexPath:indexPath];
@@ -207,25 +299,16 @@
     }
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    cell.textLabel.adjustsFontForContentSizeCategory = YES;
     cell.textLabel.numberOfLines = 0;
-    cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
-    cell.detailTextLabel.adjustsFontForContentSizeCategory = YES;
-    cell.detailTextLabel.numberOfLines = 0;
     if (indexPath.section == 0) {
         cell.textLabel.text = @"启用图标自定义";
         UISwitch *toggle = [UISwitch new]; toggle.on = [values[@"enabled"] boolValue];
         toggle.accessibilityLabel = cell.textLabel.text;
         [toggle addTarget:self action:@selector(enabledChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle; cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    } else if (indexPath.section == 3) {
+    } else {
         cell.textLabel.text = @"恢复全部默认设置";
         cell.textLabel.textColor = UIColor.systemRedColor;
-    } else {
-        NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"未知";
-        cell.textLabel.text = [NSString stringWithFormat:@"微信 %@ · 查看适配信息", version];
-        cell.detailTextLabel.text = ICCIsRegistered() ? @"已向微信收纳注册设置入口" : @"微信收纳注册状态待确认";
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }
     return cell;
 }
@@ -283,26 +366,13 @@
     }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
-- (void)showRuntimeStatus {
-    UIViewController *page = [UIViewController new]; page.title = @"适配信息";
-    UITextView *text = [UITextView new];
-    text.editable = NO; text.alwaysBounceVertical = YES;
-    text.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    text.adjustsFontForContentSizeCategory = YES;
-    text.backgroundColor = UIColor.systemBackgroundColor;
-    text.textContainerInset = UIEdgeInsetsMake(16, 16, 16, 16);
-    NSDictionary *status = ICCRuntimeStatus() ?: @{};
-    NSData *data = [NSJSONSerialization dataWithJSONObject:status options:NSJSONWritingPrettyPrinted error:NULL];
-    NSString *details = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"暂时没有可用状态";
-    text.text = [NSString stringWithFormat:@"当前微信：%@\n图标自定义 1.0.0，七个比例各自独立。会话与列表一侧来自 8.0.54 头部结构的运行时校验；界面图标一侧来自真机 8.0.78 的视图结构证据。两侧都在类名、方法签名或视图结构不符时直接跳过，不做猜测。计数为进程累计事件，不等于唯一视图数或渲染成功。日志不记录联系人标识、聊天、图片或视图地址。\n\n%@",
-                 status[@"hostVersion"] ?: @"未知", details];
-    page.view = text;
-    [self.navigationController pushViewController:page animated:YES];
-}
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if ([self isNameListRow:indexPath]) {
+        [self.navigationController pushViewController:[ICCNameListController new] animated:YES];
+        return;
+    }
     if ([self isSliderSection:indexPath.section]) { [self editPercentageAtRow:indexPath]; return; }
-    if (indexPath.section == 4) { [self showRuntimeStatus]; return; }
     if (indexPath.section != 3) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复默认设置？"
         message:@"将关闭本插件，并把七个比例恢复为 100%。" preferredStyle:UIAlertControllerStyleAlert];

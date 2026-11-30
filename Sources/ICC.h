@@ -16,6 +16,14 @@ typedef struct {
 
 FOUNDATION_EXPORT NSString *const ICCDomain;
 FOUNDATION_EXPORT NSString *const ICCPreferencesChangedNotification;
+// Icon name black/white list. listMode: 0 off, 1 whitelist, 2 blacklist.
+// nameRules maps a normalized icon resource name to a percent (50–150).
+FOUNDATION_EXPORT NSString *const ICCListModeKey;
+FOUNDATION_EXPORT NSString *const ICCNameRulesKey;
+FOUNDATION_EXPORT NSString * ICCNormalizeIconName(NSString * _Nullable raw);
+// 0 off, 1 whitelist, 2 blacklist. Percent for a normalized name, or 0 if absent.
+FOUNDATION_EXPORT NSInteger ICCListMode(void);
+FOUNDATION_EXPORT NSInteger ICCNameRulePercent(NSString *normalizedName);
 FOUNDATION_EXPORT ICCConfig ICCCurrentConfig(void);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCPreferenceValues(void);
 FOUNDATION_EXPORT BOOL ICCSavePreference(NSString *key, id value);

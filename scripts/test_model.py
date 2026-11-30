@@ -32,6 +32,11 @@ class Model(unittest.TestCase):
         for key in SCALE_KEYS:
             self.assertIn('@"' + key + '": @100', PREFS)
         self.assertIn('@"enabled": @NO', PREFS)
+        self.assertIn('ICCListModeKey: @0', PREFS)
+        self.assertIn('ICCNameRulesKey: @{}', PREFS)
+        self.assertIn('NSString *ICCNormalizeIconName', PREFS)
+        self.assertIn('NSInteger ICCListMode(void)', PREFS)
+        self.assertIn('NSInteger ICCNameRulePercent', PREFS)
 
     def test_sanitize_range_and_caps(self):
         for raw, expected in ((30, 50), (49, 50), (100, 100), (120, 120), (126, 125), (999, 125)):
@@ -99,7 +104,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(forbidden, combined)
 
     def test_ui_has_seven_sliders_and_master(self):
-        self.assertIn('return 5;', SETTINGS)
+        self.assertIn('return 4;', SETTINGS)
         self.assertIn('@[@"friendScale", @"publicScale", @"toolbarScale", @"attachmentScale"]', SETTINGS)
         self.assertIn('@[@"bottomScale", @"menuScale", @"globalScale"]', SETTINGS)
         for title in ('好友头像', '公众号头像', '聊天输入栏图标', '＋面板功能图标',
@@ -108,11 +113,19 @@ class Model(unittest.TestCase):
         self.assertEqual(SETTINGS.count('addTarget:self action:@selector(scaleChanged:)'), 1)
         self.assertIn('@selector(enabledChanged:)', SETTINGS)
         self.assertIn('@"图标自定义"', SETTINGS)
+        self.assertIn('@"图标黑白名单"', SETTINGS)
+        self.assertIn('ICCSavePreference(ICCListModeKey', SETTINGS)
+        self.assertIn('ICCSavePreference(ICCNameRulesKey', SETTINGS)
+        self.assertIn('ICCNormalizeIconName(alert.textFields[0].text)', SETTINGS)
+        # Red-lined copy must be gone.
+        for removed in ('ZuoTian · 1.0.0', '查看适配信息'):
+            self.assertNotIn(removed, SETTINGS)
 
     def test_single_registration_entry(self):
         self.assertIn('@"图标自定义", @"1.0.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
-        self.assertIn('@"com.tencent.xin"', REGISTRATION)
+        for bundle in ('com.tencent.xin', 'com.tencent.wx', 'com.tencent.qy.xin', 'com.tencent.mm.xin'):
+            self.assertIn('@"' + bundle + '"', REGISTRATION)
 
     def test_predecessors_cannot_coexist(self):
         self.assertIn('Conflicts: com.zuotian.customiconsize, com.zuotian.iconsizeex', CONTROL)

@@ -35,6 +35,7 @@ static const char *ICCReasonNames[ICCReasonCount] = {
 typedef struct {
     uint64_t entered, enabledEntered, layout, window, refresh, reuse;
     uint64_t leafFound, effectSubmissions, addedPresent, addedMissing, clearRemoved;
+    uint64_t listApplied, listSuppressed;
     uint64_t reasons[ICCReasonCount];
     ICCReason lastReason;
 } ICCDiagnostic;
@@ -166,6 +167,27 @@ static UIView *ICCFindGlobal(UIView *owner) {
     return ICCUniqueLeaf(content, owner, NULL, "MMBadgeView", 18.0, 30.0, 6.0, ICCGlobalTarget);
 }
 
+// Icon-name list overrides the per-target slider using the loaded asset name.
+// mode 0: sliders unchanged. mode 1 (whitelist): listed -> listed percent, else no scale.
+// mode 2 (blacklist): listed -> no scale, else slider percent. Name lookup is fail-closed.
+static CGFloat ICCListScaleForLeaf(UIView *leaf, CGFloat fallback, ICCTarget target, BOOL *usedList) {
+    if (usedList) *usedList = NO;
+    NSInteger mode = ICCListMode();
+    if (mode == 0) return fallback;
+    NSString *name = nil;
+    if ([leaf isKindOfClass:UIImageView.class]) {
+        UIImage *image = ((UIImageView *)leaf).image;
+        name = ICCNormalizeIconName(image.imageAsset.assetName);
+    }
+    NSInteger listed = name ? ICCNameRulePercent(name) : 0;
+    if (mode == 1) {
+        if (listed > 0) { if (usedList) *usedList = YES; ICCCount(target, &ICCDiagnostics[target].listApplied); return ICCBound(listed / 100.0); }
+        ICCCount(target, &ICCDiagnostics[target].listSuppressed); return 1.0;
+    }
+    if (listed > 0) { if (usedList) *usedList = YES; ICCCount(target, &ICCDiagnostics[target].listSuppressed); return 1.0; }
+    ICCCount(target, &ICCDiagnostics[target].listApplied); return fallback;
+}
+
 static void ICCVisual(UIView *owner, UIView *leaf, CGFloat scale, ICCTarget target) {
     if (!leaf) { ICCRecord(target, ICCLeafInvalid); return; }
     if (![leaf isKindOfClass:UIImageView.class]) { ICCRecord(target, ICCLeafInvalid); return; }
@@ -223,6 +245,7 @@ static void ICCApply(UIView *owner, NSUInteger source) {
         }
         if (leaf) {
             ICCCount(target, &diagnostic->leafFound);
+            scale = ICCListScaleForLeaf(leaf, scale, target, NULL);
             ICCVisual(owner, leaf, scale, target);
         }
     } @finally { ICCBusy = NO; }
@@ -294,6 +317,7 @@ static NSDictionary *ICCDiagnosticStatus(void) {
                 @"animationPresentImmediatelyAfterAdd":@(d.addedPresent),
                 @"animationMissingImmediatelyAfterAdd":@(d.addedMissing),
                 @"ownAnimationRemovals":@(d.clearRemoved),
+                @"listApplied":@(d.listApplied), @"listSuppressed":@(d.listSuppressed),
                 @"knownOwnersNow":@(owners[i]), @"trackedLeavesNow":@(leaves[i]),
                 @"ownAnimationStillPresentNow":@(present[i]),
                 @"lastReason":ICCString(ICCReasonNames[d.lastReason]), @"reasonCounts":reasons
