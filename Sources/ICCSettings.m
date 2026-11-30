@@ -106,7 +106,7 @@
     if (!header) return;
     CGFloat width = self.tableView.bounds.size.width;
     CGFloat height = [header systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
-        withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutFittingSizeLevel].height;
+        withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height;
     if (fabs(header.frame.size.height - height) > 0.5 || fabs(header.frame.size.width - width) > 0.5) {
         header.frame = CGRectMake(0, 0, width, height);
         self.tableView.tableHeaderView = header;
