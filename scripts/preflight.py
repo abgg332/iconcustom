@@ -14,11 +14,11 @@ import sys
 import tarfile
 
 PACKAGE = 'com.zuotian.iconcustom'
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 ARCH = 'iphoneos-arm64e'
-DYLIB = 'Library/MobileSubstrate/DynamicLibraries/IconCustom.dylib'
-FILTER = 'Library/MobileSubstrate/DynamicLibraries/IconCustom.plist'
-BUNDLE = 'Library/Application Support/IconCustom.bundle'
+DYLIB = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.dylib'
+FILTER = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.plist'
+BUNDLE = 'Library/Application Support/DD的图标自定义.bundle'
 FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
          'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
          'Sources/ICCRegistration.m']
@@ -66,7 +66,7 @@ def fields(data):
         key, value = line.split(':', 1)
         need(key not in result, 'duplicate control field: ' + key)
         result[key] = value.strip()
-    for key, value in {'Package': PACKAGE, 'Name': '图标自定义', 'Version': VERSION,
+    for key, value in {'Package': PACKAGE, 'Name': 'DD的图标自定义', 'Version': VERSION,
                        'Architecture': ARCH, 'Author': 'ZuoTian', 'Maintainer': 'ZuoTian',
                        'Depends': 'mobilesubstrate', 'Conflicts': CONFLICTS}.items():
         need(result.get(key) == value, 'control mismatch: ' + key)
@@ -76,7 +76,7 @@ def fields(data):
 
 def source(root):
     required = set(FILES + ['Sources/ICC.h', 'Sources/ICCPolicy.h', 'Makefile', 'control',
-        'IconCustom.plist', LAYOUT + '/AuthorAvatar.png', LAYOUT + '/Info.plist',
+        'DD的图标自定义.plist', LAYOUT + '/AuthorAvatar.png', LAYOUT + '/Info.plist',
         '.github/workflows/build.yml', 'scripts/preflight.py', 'scripts/test_model.py'])
     actual = {}
     for base, dirs, names in os.walk(root):
@@ -100,16 +100,16 @@ def source(root):
     need(required <= actual.keys(), 'missing source files: ' + ', '.join(sorted(required - actual.keys())))
     control = fields((root / 'control').read_bytes())
     need('Installed-Size' not in control, 'source hardcodes Installed-Size')
-    need(plistlib.loads((root / 'IconCustom.plist').read_bytes()) == FILTER_VALUE, 'WeChat-only filter required')
+    need(plistlib.loads((root / 'DD的图标自定义.plist').read_bytes()) == FILTER_VALUE, 'WeChat-only filter required')
     bundle = plistlib.loads((root / LAYOUT / 'Info.plist').read_bytes())
     need(bundle.get('CFBundleIdentifier') == 'com.zuotian.iconcustom.resources', 'bundle identity mismatch')
     make = (root / 'Makefile').read_text()
     checks = {'TARGET': 'iphone:clang:16.5:15.0', 'ARCHS': 'arm64 arm64e',
-              'THEOS_PACKAGE_SCHEME': 'roothide', 'TWEAK_NAME': 'IconCustom',
-              'IconCustom_FILES': ' '.join(FILES),
-              'IconCustom_CFLAGS': '-fobjc-arc -Wall -Wextra -Werror',
-              'IconCustom_FRAMEWORKS': 'UIKit Foundation QuartzCore',
-              'IconCustom_LIBRARIES': 'substrate'}
+              'THEOS_PACKAGE_SCHEME': 'roothide', 'TWEAK_NAME': 'DD的图标自定义',
+              'DD的图标自定义_FILES': ' '.join(FILES),
+              'DD的图标自定义_CFLAGS': '-fobjc-arc -Wall -Wextra -Werror',
+              'DD的图标自定义_FRAMEWORKS': 'UIKit Foundation QuartzCore',
+              'DD的图标自定义_LIBRARIES': 'substrate'}
     for key, value in checks.items():
         matches = re.findall(r'^' + re.escape(key) + r'\s*:?=\s*(.*)$', make, re.M)
         need(matches == [value], 'Makefile mismatch: ' + key)
@@ -127,6 +127,9 @@ def source(root):
     need('svgImageNamed:size:color:alpha:angle:ignoreNotFound:' in dye, 'dye core selector missing')
     need('ICCDyeMethodMatches' in dye, 'dye signature guard missing')
     need('ICCDyeColorForName' in dye, 'dye color resolver missing')
+    need('objc_getClass("WCSVGImage")' in dye, 'dye must cover direct WCSVGImage factories')
+    need('imageNamed:color:alpha:' in dye, 'dye WCSVGImage alpha selector missing')
+    need('ICCDyeHookTarget' in dye, 'dye metaclass resolution missing')
     prefs = (root / 'Sources/ICCPreferences.m').read_text()
     for dk in ('dyeEnabled', 'dyeMode', 'dyeRandomColors', 'dyeSpecificColors', 'dyeMap', 'dyeWhitelist'):
         need('@"' + dk + '"' in prefs, 'missing dye preference default: ' + dk)

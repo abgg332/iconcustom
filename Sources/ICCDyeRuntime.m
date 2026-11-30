@@ -29,6 +29,8 @@ static IMP ICCDyeOrigNamedColor;              // svgImageNamed:color:
 static IMP ICCDyeOrigNamedColorIgnore;        // svgImageNamed:color:ignoreNotFound:
 static IMP ICCDyeOrigSizeColor;               // svgImageNamed:size:color:
 static IMP ICCDyeOrigFull;                    // svgImageNamed:size:color:alpha:angle:ignoreNotFound:
+static IMP ICCDyeOrigSVGNamedColor;           // WCSVGImage imageNamed:color:
+static IMP ICCDyeOrigSVGNamedColorAlpha;      // WCSVGImage imageNamed:color:alpha:
 static BOOL ICCDyeInstalled;
 
 static const char *ICCUnqualifiedType(const char *type) {
@@ -138,6 +140,17 @@ static UIImage *ICCDyeHookFull(id self, SEL cmd, NSString *name, CGSize size, id
     return ((UIImage *(*)(id, SEL, NSString *, CGSize, id, double, int, BOOL))ICCDyeOrigFull)(
         self, cmd, name, size, resolved, alpha, angle, ignore);
 }
+// WCSVGImage direct calls (bypassing MMThemeManager) — e.g. bottom tab icons.
+static UIImage *ICCDyeHookSVGNamedColor(id self, SEL cmd, NSString *name, id color) {
+    id resolved = ICCDyeResolveColor(name, color);
+    ICCDyeCount(&ICCDyeStats.origCalled);
+    return ((UIImage *(*)(id, SEL, NSString *, id))ICCDyeOrigSVGNamedColor)(self, cmd, name, resolved);
+}
+static UIImage *ICCDyeHookSVGNamedColorAlpha(id self, SEL cmd, NSString *name, id color, double alpha) {
+    id resolved = ICCDyeResolveColor(name, color);
+    ICCDyeCount(&ICCDyeStats.origCalled);
+    return ((UIImage *(*)(id, SEL, NSString *, id, double))ICCDyeOrigSVGNamedColorAlpha)(self, cmd, name, resolved, alpha);
+}
 
 // Verify a method's argument type codes against an expected pattern.
 // Pattern chars: '@' object, '{' struct, 'd' double, 'i' int, 'B' bool, 'v' void.
@@ -161,34 +174,65 @@ static BOOL ICCDyeMethodMatches(Class cls, SEL sel, const char *returnCode,
     return YES;
 }
 
+// Class methods live on the metaclass: resolve the object that actually owns
+// the implementation before hooking, otherwise the hook silently misses.
+static Class ICCDyeHookTarget(Class cls, SEL sel) {
+    if (cls && class_getInstanceMethod(cls, sel)) return cls;
+    Class meta = cls ? object_getClass(cls) : Nil;
+    if (meta && class_getInstanceMethod(meta, sel)) return meta;
+    return Nil;
+}
+
 void ICCStartDyeRuntime(void) {
     if (ICCDyeInstalled) return;
     Class manager = objc_getClass("MMThemeManager");
-    if (!manager) return;
 
     SEL full = sel_registerName("svgImageNamed:size:color:alpha:angle:ignoreNotFound:");
+    Class fullTarget = ICCDyeHookTarget(manager, full);
     // @ : @ {CGSize=dd} @ d i B  -> object, object, object, struct, object, double, int, bool
-    if (!ICCDyeOrigFull && ICCDyeMethodMatches(manager, full, "@", "@{@diB", 6)) {
-        MSHookMessageEx(manager, full, (IMP)ICCDyeHookFull, &ICCDyeOrigFull);
+    if (fullTarget && !ICCDyeOrigFull && ICCDyeMethodMatches(fullTarget, full, "@", "@{@diB", 6)) {
+        MSHookMessageEx(fullTarget, full, (IMP)ICCDyeHookFull, &ICCDyeOrigFull);
         if (ICCDyeOrigFull) ICCDyeCount(&ICCDyeStats.hooked);
     }
 
     SEL sizeColor = sel_registerName("svgImageNamed:size:color:");
-    if (!ICCDyeOrigSizeColor && ICCDyeMethodMatches(manager, sizeColor, "@", "@{@", 3)) {
-        MSHookMessageEx(manager, sizeColor, (IMP)ICCDyeHookSizeColor, &ICCDyeOrigSizeColor);
+    Class sizeColorTarget = ICCDyeHookTarget(manager, sizeColor);
+    if (sizeColorTarget && !ICCDyeOrigSizeColor && ICCDyeMethodMatches(sizeColorTarget, sizeColor, "@", "@{@", 3)) {
+        MSHookMessageEx(sizeColorTarget, sizeColor, (IMP)ICCDyeHookSizeColor, &ICCDyeOrigSizeColor);
         if (ICCDyeOrigSizeColor) ICCDyeCount(&ICCDyeStats.hooked);
     }
 
     SEL namedColorIgnore = sel_registerName("svgImageNamed:color:ignoreNotFound:");
-    if (!ICCDyeOrigNamedColorIgnore && ICCDyeMethodMatches(manager, namedColorIgnore, "@", "@@B", 3)) {
-        MSHookMessageEx(manager, namedColorIgnore, (IMP)ICCDyeHookNamedColorIgnore, &ICCDyeOrigNamedColorIgnore);
+    Class namedColorIgnoreTarget = ICCDyeHookTarget(manager, namedColorIgnore);
+    if (namedColorIgnoreTarget && !ICCDyeOrigNamedColorIgnore &&
+        ICCDyeMethodMatches(namedColorIgnoreTarget, namedColorIgnore, "@", "@@B", 3)) {
+        MSHookMessageEx(namedColorIgnoreTarget, namedColorIgnore, (IMP)ICCDyeHookNamedColorIgnore, &ICCDyeOrigNamedColorIgnore);
         if (ICCDyeOrigNamedColorIgnore) ICCDyeCount(&ICCDyeStats.hooked);
     }
 
     SEL namedColor = sel_registerName("svgImageNamed:color:");
-    if (!ICCDyeOrigNamedColor && ICCDyeMethodMatches(manager, namedColor, "@", "@@", 2)) {
-        MSHookMessageEx(manager, namedColor, (IMP)ICCDyeHookNamedColor, &ICCDyeOrigNamedColor);
+    Class namedColorTarget = ICCDyeHookTarget(manager, namedColor);
+    if (namedColorTarget && !ICCDyeOrigNamedColor && ICCDyeMethodMatches(namedColorTarget, namedColor, "@", "@@", 2)) {
+        MSHookMessageEx(namedColorTarget, namedColor, (IMP)ICCDyeHookNamedColor, &ICCDyeOrigNamedColor);
         if (ICCDyeOrigNamedColor) ICCDyeCount(&ICCDyeStats.hooked);
+    }
+
+    // Direct WCSVGImage factories: some surfaces (bottom tab icons among them)
+    // build SVG images without going through MMThemeManager.
+    Class svg = objc_getClass("WCSVGImage");
+    SEL svgNamedColor = sel_registerName("imageNamed:color:");
+    Class svgNamedColorTarget = ICCDyeHookTarget(svg, svgNamedColor);
+    if (svgNamedColorTarget && !ICCDyeOrigSVGNamedColor &&
+        ICCDyeMethodMatches(svgNamedColorTarget, svgNamedColor, "@", "@@", 2)) {
+        MSHookMessageEx(svgNamedColorTarget, svgNamedColor, (IMP)ICCDyeHookSVGNamedColor, &ICCDyeOrigSVGNamedColor);
+        if (ICCDyeOrigSVGNamedColor) ICCDyeCount(&ICCDyeStats.hooked);
+    }
+    SEL svgNamedColorAlpha = sel_registerName("imageNamed:color:alpha:");
+    Class svgNamedColorAlphaTarget = ICCDyeHookTarget(svg, svgNamedColorAlpha);
+    if (svgNamedColorAlphaTarget && !ICCDyeOrigSVGNamedColorAlpha &&
+        ICCDyeMethodMatches(svgNamedColorAlphaTarget, svgNamedColorAlpha, "@", "@@d", 3)) {
+        MSHookMessageEx(svgNamedColorAlphaTarget, svgNamedColorAlpha, (IMP)ICCDyeHookSVGNamedColorAlpha, &ICCDyeOrigSVGNamedColorAlpha);
+        if (ICCDyeOrigSVGNamedColorAlpha) ICCDyeCount(&ICCDyeStats.hooked);
     }
 
     ICCDyeInstalled = YES;
@@ -211,7 +255,9 @@ NSDictionary<NSString *, id> *ICCDyeRuntimeStatus(void) {
             @"svgImageNamed:color:": @(ICCDyeOrigNamedColor != NULL),
             @"svgImageNamed:color:ignoreNotFound:": @(ICCDyeOrigNamedColorIgnore != NULL),
             @"svgImageNamed:size:color:": @(ICCDyeOrigSizeColor != NULL),
-            @"svgImageNamed:size:color:alpha:angle:ignoreNotFound:": @(ICCDyeOrigFull != NULL)
+            @"svgImageNamed:size:color:alpha:angle:ignoreNotFound:": @(ICCDyeOrigFull != NULL),
+            @"WCSVGImage.imageNamed:color:": @(ICCDyeOrigSVGNamedColor != NULL),
+            @"WCSVGImage.imageNamed:color:alpha:": @(ICCDyeOrigSVGNamedColorAlpha != NULL)
         },
         @"randomSlotsActive": @(randomActive),
         @"specificSlotsActive": @(specificActive),

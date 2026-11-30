@@ -60,7 +60,7 @@ class Model(unittest.TestCase):
 
     def test_source_files_compiled(self):
         make = (ROOT / 'Makefile').read_text()
-        line = re.search(r'^IconCustom_FILES\s*=\s*(.*)$', make, re.M).group(1)
+        line = re.search(r'^DD的图标自定义_FILES\s*=\s*(.*)$', make, re.M).group(1)
         self.assertEqual(sorted(line.split()), sorted([
             'Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
             'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
@@ -123,17 +123,17 @@ class Model(unittest.TestCase):
             self.assertIn('@"' + title + '"', SETTINGS)
         self.assertEqual(SETTINGS.count('addTarget:self action:@selector(scaleChanged:)'), 1)
         self.assertIn('@selector(enabledChanged:)', SETTINGS)
-        self.assertIn('@"图标自定义"', SETTINGS)
+        self.assertIn('@"DD的图标自定义"', SETTINGS)
         self.assertIn('@"图标白名单"', SETTINGS)
         self.assertNotIn('黑名单', SETTINGS)
         self.assertIn('ICCSavePreference(ICCNameRulesKey', SETTINGS)
         self.assertIn('ICCNormalizeIconName(alert.textFields[0].text)', SETTINGS)
         # Red-lined copy must be gone.
-        for removed in ('ZuoTian · 1.0.0', '查看适配信息'):
+        for removed in ('ZuoTian · 1.1.0', '查看适配信息'):
             self.assertNotIn(removed, SETTINGS)
 
     def test_single_registration_entry(self):
-        self.assertIn('@"图标自定义", @"1.0.0", controllerName', REGISTRATION)
+        self.assertIn('@"DD的图标自定义", @"1.1.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
 
     def test_dye_runtime_fail_closed(self):
@@ -148,6 +148,9 @@ class Model(unittest.TestCase):
         self.assertIn('ICCDyeStableBucket' if False else 'ICCStableBucket', DYE)
         self.assertIn('ICCDyeColorForName', DYE)
         self.assertIn('ICCDyeResetColorCache', DYE)
+        self.assertIn('objc_getClass("WCSVGImage")', DYE)
+        self.assertIn('imageNamed:color:alpha:', DYE)
+        self.assertIn('ICCDyeHookTarget', DYE)
         self.assertNotIn('NSLog', DYE)
 
     def test_dye_ui_present(self):
@@ -156,6 +159,8 @@ class Model(unittest.TestCase):
         self.assertIn('@"随机染色白名单"', SETTINGS)
         self.assertIn('@"导入随机颜色"', SETTINGS)
         self.assertIn('@"清除颜色缓存"', SETTINGS)
+        self.assertIn('@"批量导入名称"', SETTINGS)
+        self.assertIn('promptImportNames', SETTINGS)
         self.assertIn('[ICCDyeController new]', SETTINGS)
         self.assertIn('ICCDyeNormalizeHex', SETTINGS)
 
@@ -168,8 +173,8 @@ class Model(unittest.TestCase):
     def test_predecessors_cannot_coexist(self):
         self.assertIn('Conflicts: com.zuotian.customiconsize, com.zuotian.iconsizeex', CONTROL)
         self.assertIn('Package: com.zuotian.iconcustom', CONTROL)
-        self.assertIn('Version: 1.0.0', CONTROL)
-        self.assertIn('Name: 图标自定义', CONTROL)
+        self.assertIn('Version: 1.1.0', CONTROL)
+        self.assertIn('Name: DD的图标自定义', CONTROL)
 
     def test_legacy_values_are_imported_once(self):
         self.assertIn('@"com.zuotian.customiconsize"', PREFS)

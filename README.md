@@ -1,4 +1,4 @@
-# 图标自定义（IconCustom）
+# DD的图标自定义
 
 微信图标缩放插件。七个界面各配一个独立开关，比例单独可调，默认 100% 即完全不改变微信外观。
 本包是「自定义图标大小」与「图标大小·扩展」两个插件的功能合集，装这一个就够。
@@ -17,8 +17,8 @@
 
 1. 先卸载旧的两个包（`com.zuotian.customiconsize`、`com.zuotian.iconsizeex`）。本包在
    `control` 里声明了 `Conflicts`，安装器会提示移除；手动先卸载更稳妥。
-2. 安装 `com.zuotian.iconcustom_1.0.0_iphoneos-arm64e.deb`。
-3. 杀掉微信重开，入口在「我 → 设置」的插件收纳里，标题「图标自定义」。
+2. 安装 `com.zuotian.iconcustom_1.1.0_iphoneos-arm64e.deb`。
+3. 杀掉微信重开，入口在「我 → 设置」的插件收纳里，标题「DD的图标自定义」。
 
 首次启动会把旧包已调好的比例导入一次（`seeded` 标记，恢复默认后不会重新导入），
 所以不用重新调。

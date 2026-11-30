@@ -20,7 +20,7 @@ NSDictionary<NSString *, id> *ICCRuntimeStatus(void) {
     NSDictionary *extra = ICCExtraRuntimeStatus() ?: @{};
     NSDictionary *dye = ICCDyeRuntimeStatus() ?: @{};
     return @{@"hostVersion": [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown",
-             @"pluginVersion": @"1.0.0",
+             @"pluginVersion": @"1.1.0",
              @"effectivePreferences": @{
                  @"enabled": @(c.enabled),
                  @"friendPercent": @((long)round(100 * fmax(0.5, fmin(1.25, c.friendScale)))),

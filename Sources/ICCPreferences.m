@@ -252,7 +252,7 @@ NSBundle *ICCResourceBundle(void) {
         if (dladdr((const void *)&ICCResourceBundle, &info) == 0 || !info.dli_fname) return;
         NSString *library = [NSString stringWithUTF8String:info.dli_fname];
         for (NSUInteger i = 0; i < 3; i++) library = library.stringByDeletingLastPathComponent;
-        NSString *path = [library stringByAppendingPathComponent:@"Application Support/IconCustom.bundle"];
+        NSString *path = [library stringByAppendingPathComponent:@"Application Support/DD的图标自定义.bundle"];
         bundle = [NSBundle bundleWithPath:path];
     });
     return bundle;

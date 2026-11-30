@@ -4,9 +4,9 @@ THEOS_PACKAGE_SCHEME = roothide
 INSTALL_TARGET_PROCESSES = WeChat
 
 include $(THEOS)/makefiles/common.mk
-TWEAK_NAME = IconCustom
-IconCustom_FILES = Sources/ICCCoreRuntime.m Sources/ICCExtraRuntime.m Sources/ICCDyeRuntime.m Sources/ICCRuntime.m Sources/ICCPreferences.m Sources/ICCSettings.m Sources/ICCRegistration.m
-IconCustom_CFLAGS = -fobjc-arc -Wall -Wextra -Werror
-IconCustom_FRAMEWORKS = UIKit Foundation QuartzCore
-IconCustom_LIBRARIES = substrate
+TWEAK_NAME = DD的图标自定义
+DD的图标自定义_FILES = Sources/ICCCoreRuntime.m Sources/ICCExtraRuntime.m Sources/ICCDyeRuntime.m Sources/ICCRuntime.m Sources/ICCPreferences.m Sources/ICCSettings.m Sources/ICCRegistration.m
+DD的图标自定义_CFLAGS = -fobjc-arc -Wall -Wextra -Werror
+DD的图标自定义_FRAMEWORKS = UIKit Foundation QuartzCore
+DD的图标自定义_LIBRARIES = substrate
 include $(THEOS_MAKE_PATH)/tweak.mk
