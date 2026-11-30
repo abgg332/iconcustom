@@ -60,8 +60,8 @@
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self refresh]; }
 - (void)refresh {
     NSDictionary *rules = ICCPreferenceValues()[ICCNameRulesKey];
-    self.names = [[rules isKindOfClass:NSDictionary.class] ? [rules allKeys]
-        sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *keys = [rules isKindOfClass:NSDictionary.class] ? [rules allKeys] : @[];
+    self.names = [keys sortedArrayUsingSelector:@selector(compare:)];
     [self.tableView reloadData];
 }
 - (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 3; }
@@ -112,9 +112,9 @@
     return indexPath.section == 1 && self.names.count > 0;
 }
 - (void)tableView:(__unused UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (style != UITableViewCellEditingStyleDelete || indexPath.section != 1 || indexPath.row >= self.names.count) return;
+    if (style != UITableViewCellEditingStyleDelete || indexPath.section != 1 || (NSUInteger)indexPath.row >= self.names.count) return;
     NSMutableDictionary *rules = [ICCPreferenceValues()[ICCNameRulesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
-    [rules removeObjectForKey:self.names[indexPath.row]];
+    [rules removeObjectForKey:self.names[(NSUInteger)indexPath.row]];
     if (!ICCSavePreference(ICCNameRulesKey, rules)) { [self showSaveError]; return; }
     [self refresh];
 }
@@ -223,7 +223,7 @@
     return titles[path.row];
 }
 - (BOOL)isSliderSection:(NSInteger)section { return section == 1 || section == 2; }
-- (BOOL)isNameListRow:(NSIndexPath *)path { return path.section == 2 && path.row == [self keysForSection:2].count; }
+- (BOOL)isNameListRow:(NSIndexPath *)path { return path.section == 2 && (NSUInteger)path.row == [self keysForSection:2].count; }
 - (void)preferencesChanged:(__unused NSNotification *)note {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self preferencesChanged:nil]; }); return;
