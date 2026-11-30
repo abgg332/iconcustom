@@ -272,7 +272,7 @@
     [alert addAction:[UIAlertAction actionWithTitle:@"导入" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         NSString *text = alert.textFields.firstObject.text ?: @"";
         NSMutableArray *white = [ICCPreferenceValues()[ICCDyeWhitelistKey] mutableCopy] ?: [NSMutableArray array];
-        NSUInteger added = 0, found = 0;
+        NSUInteger found = 0;
         for (NSString *piece in [text componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) {
             if (piece.length == 0) continue;
             NSString *name = ICCNormalizeIconName(piece);
@@ -280,7 +280,6 @@
             ++found;
             if (white.count >= 200 || [white containsObject:name]) continue;
             [white addObject:name];
-            ++added;
         }
         if (!found) { [weak invalid]; return; }
         if (!ICCSavePreference(ICCDyeWhitelistKey, white)) { [weak saveError]; return; }
