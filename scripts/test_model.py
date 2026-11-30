@@ -10,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CORE = (ROOT / 'Sources/ICCCoreRuntime.m').read_text()
 EXTRA = (ROOT / 'Sources/ICCExtraRuntime.m').read_text()
+DYE = (ROOT / 'Sources/ICCDyeRuntime.m').read_text()
 RUNTIME = (ROOT / 'Sources/ICCRuntime.m').read_text()
 PREFS = (ROOT / 'Sources/ICCPreferences.m').read_text()
 SETTINGS = (ROOT / 'Sources/ICCSettings.m').read_text()
@@ -32,11 +33,16 @@ class Model(unittest.TestCase):
         for key in SCALE_KEYS:
             self.assertIn('@"' + key + '": @100', PREFS)
         self.assertIn('@"enabled": @NO', PREFS)
-        self.assertIn('ICCListModeKey: @0', PREFS)
         self.assertIn('ICCNameRulesKey: @{}', PREFS)
         self.assertIn('NSString *ICCNormalizeIconName', PREFS)
-        self.assertIn('NSInteger ICCListMode(void)', PREFS)
         self.assertIn('NSInteger ICCNameRulePercent', PREFS)
+        self.assertNotIn('listMode', PREFS)
+        self.assertIn('addCharactersInString:@"_-"', PREFS)
+        # dye defaults
+        self.assertIn('ICCDyeEnabledKey: @NO', PREFS)
+        self.assertIn('ICCDyeModeKey: @0', PREFS)
+        self.assertIn('NSString *ICCDyeNormalizeHex', PREFS)
+        self.assertIn('BOOL ICCDyeIsValidHex', PREFS)
 
     def test_sanitize_range_and_caps(self):
         for raw, expected in ((30, 50), (49, 50), (100, 100), (120, 120), (126, 125), (999, 125)):
@@ -52,12 +58,13 @@ class Model(unittest.TestCase):
         self.assertEqual(extra, ['MMTabBarItemView', 'MMMenuItemView', 'MMTableViewCell'])
         self.assertEqual(len(set(core) | set(extra)), 8)
 
-    def test_six_source_files_compiled(self):
+    def test_source_files_compiled(self):
         make = (ROOT / 'Makefile').read_text()
         line = re.search(r'^IconCustom_FILES\s*=\s*(.*)$', make, re.M).group(1)
         self.assertEqual(sorted(line.split()), sorted([
-            'Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCRuntime.m',
-            'Sources/ICCPreferences.m', 'Sources/ICCSettings.m', 'Sources/ICCRegistration.m']))
+            'Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
+            'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
+            'Sources/ICCRegistration.m']))
 
     def test_scale_mapping_per_target(self):
         for key in ('friendScale', 'publicScale', 'toolbarScale', 'attachmentScale'):
@@ -108,7 +115,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(forbidden, combined)
 
     def test_ui_has_seven_sliders_and_master(self):
-        self.assertIn('return 4;', SETTINGS)
+        self.assertIn('return 5;', SETTINGS)
         self.assertIn('@[@"friendScale", @"publicScale", @"toolbarScale", @"attachmentScale"]', SETTINGS)
         self.assertIn('@[@"bottomScale", @"menuScale", @"globalScale"]', SETTINGS)
         for title in ('好友头像', '公众号头像', '聊天输入栏图标', '＋面板功能图标',
@@ -117,8 +124,8 @@ class Model(unittest.TestCase):
         self.assertEqual(SETTINGS.count('addTarget:self action:@selector(scaleChanged:)'), 1)
         self.assertIn('@selector(enabledChanged:)', SETTINGS)
         self.assertIn('@"图标自定义"', SETTINGS)
-        self.assertIn('@"图标黑白名单"', SETTINGS)
-        self.assertIn('ICCSavePreference(ICCListModeKey', SETTINGS)
+        self.assertIn('@"图标白名单"', SETTINGS)
+        self.assertNotIn('黑名单', SETTINGS)
         self.assertIn('ICCSavePreference(ICCNameRulesKey', SETTINGS)
         self.assertIn('ICCNormalizeIconName(alert.textFields[0].text)', SETTINGS)
         # Red-lined copy must be gone.
@@ -128,6 +135,33 @@ class Model(unittest.TestCase):
     def test_single_registration_entry(self):
         self.assertIn('@"图标自定义", @"1.0.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
+
+    def test_dye_runtime_fail_closed(self):
+        self.assertIn('objc_getClass("MMThemeManager")', DYE)
+        for selector in ('svgImageNamed:color:', 'svgImageNamed:color:ignoreNotFound:',
+                         'svgImageNamed:size:color:',
+                         'svgImageNamed:size:color:alpha:angle:ignoreNotFound:'):
+            self.assertIn(selector, DYE)
+        self.assertIn('ICCDyeMethodMatches', DYE)
+        self.assertIn('method_getNumberOfArguments', DYE)
+        self.assertIn('MSHookMessageEx', DYE)
+        self.assertIn('ICCDyeStableBucket' if False else 'ICCStableBucket', DYE)
+        self.assertIn('ICCDyeColorForName', DYE)
+        self.assertIn('ICCDyeResetColorCache', DYE)
+        self.assertNotIn('NSLog', DYE)
+
+    def test_dye_ui_present(self):
+        self.assertIn('@"SVG 图标染色"', SETTINGS)
+        self.assertIn('@"启用 SVG 染色"', SETTINGS)
+        self.assertIn('@"随机染色白名单"', SETTINGS)
+        self.assertIn('@"导入随机颜色"', SETTINGS)
+        self.assertIn('@"清除颜色缓存"', SETTINGS)
+        self.assertIn('[ICCDyeController new]', SETTINGS)
+        self.assertIn('ICCDyeNormalizeHex', SETTINGS)
+
+    def test_makefile_compiles_dye(self):
+        make = (ROOT / 'Makefile').read_text()
+        self.assertIn('Sources/ICCDyeRuntime.m', make)
         for bundle in ('com.tencent.xin', 'com.tencent.wx', 'com.tencent.qy.xin', 'com.tencent.mm.xin'):
             self.assertIn('@"' + bundle + '"', REGISTRATION)
 

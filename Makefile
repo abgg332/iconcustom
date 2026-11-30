@@ -5,7 +5,7 @@ INSTALL_TARGET_PROCESSES = WeChat
 
 include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = IconCustom
-IconCustom_FILES = Sources/ICCCoreRuntime.m Sources/ICCExtraRuntime.m Sources/ICCRuntime.m Sources/ICCPreferences.m Sources/ICCSettings.m Sources/ICCRegistration.m
+IconCustom_FILES = Sources/ICCCoreRuntime.m Sources/ICCExtraRuntime.m Sources/ICCDyeRuntime.m Sources/ICCRuntime.m Sources/ICCPreferences.m Sources/ICCSettings.m Sources/ICCRegistration.m
 IconCustom_CFLAGS = -fobjc-arc -Wall -Wextra -Werror
 IconCustom_FRAMEWORKS = UIKit Foundation QuartzCore
 IconCustom_LIBRARIES = substrate

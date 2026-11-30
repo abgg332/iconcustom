@@ -16,19 +16,28 @@ typedef struct {
 
 FOUNDATION_EXPORT NSString *const ICCDomain;
 FOUNDATION_EXPORT NSString *const ICCPreferencesChangedNotification;
-// Icon name black/white list. listMode: 0 off, 1 whitelist, 2 blacklist.
+// Icon whitelist: only listed icons are scaled, each with its own percent.
 // nameRules maps a normalized icon resource name to a percent (50–150).
-FOUNDATION_EXPORT NSString *const ICCListModeKey;
 FOUNDATION_EXPORT NSString *const ICCNameRulesKey;
 FOUNDATION_EXPORT NSString * ICCNormalizeIconName(NSString * _Nullable raw);
-// 0 off, 1 whitelist, 2 blacklist. Percent for a normalized name, or 0 if absent.
-FOUNDATION_EXPORT NSInteger ICCListMode(void);
+// Percent for a normalized name, or 0 if absent (not whitelisted).
 FOUNDATION_EXPORT NSInteger ICCNameRulePercent(NSString *normalizedName);
 FOUNDATION_EXPORT ICCConfig ICCCurrentConfig(void);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCPreferenceValues(void);
 FOUNDATION_EXPORT BOOL ICCSavePreference(NSString *key, id value);
 FOUNDATION_EXPORT BOOL ICCResetPreferences(void);
 FOUNDATION_EXPORT void ICCReloadPreferences(void);
+
+// SVG icon dyeing (MMThemeManager color substitution), ported feature set.
+FOUNDATION_EXPORT NSString *const ICCDyeEnabledKey;
+FOUNDATION_EXPORT NSString *const ICCDyeModeKey;          // 0 random, 1 specific
+FOUNDATION_EXPORT NSString *const ICCDyeRandomColorsKey;  // array of 8 HEX strings ("" = slot off)
+FOUNDATION_EXPORT NSString *const ICCDyeSpecificColorsKey;// array of 8 HEX strings
+FOUNDATION_EXPORT NSString *const ICCDyeMapKey;           // normalized icon name -> HEX color
+FOUNDATION_EXPORT NSString *const ICCDyeWhitelistKey;     // array of normalized names kept original
+FOUNDATION_EXPORT NSUInteger ICCDyeSlotCount(void);
+FOUNDATION_EXPORT NSString * ICCDyeNormalizeHex(NSString * _Nullable raw); // #RGB/#RRGGBB/#RRGGBBAA -> #RRGGBBAA or nil
+FOUNDATION_EXPORT BOOL ICCDyeIsValidHex(NSString * _Nullable raw);
 FOUNDATION_EXPORT NSBundle * _Nullable ICCResourceBundle(void);
 
 // Two self-contained runtime modules. Each owns its hooks, weak owner table and
@@ -38,6 +47,9 @@ FOUNDATION_EXPORT void ICCRefreshCoreVisibleTargets(void);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCCoreRuntimeStatus(void);
 FOUNDATION_EXPORT void ICCStartExtraRuntime(void);
 FOUNDATION_EXPORT void ICCRefreshExtraVisibleTargets(void);
+FOUNDATION_EXPORT void ICCStartDyeRuntime(void);
+FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCDyeRuntimeStatus(void);
+FOUNDATION_EXPORT void ICCDyeResetColorCache(void);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCExtraRuntimeStatus(void);
 
 // Joined entry points used by registration and by the settings page.

@@ -45,7 +45,7 @@
 }
 @end
 
-// Icon-name black/white list editor, kept in this translation unit so the compiled
+// Icon whitelist editor, kept in this translation unit so the compiled
 // source set stays fixed. Uses only the shared preference API; no logging, no sampling.
 @interface ICCNameListController : UITableViewController
 @property(nonatomic, copy) NSArray<NSString *> *names;
@@ -54,7 +54,7 @@
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"图标黑白名单";
+    self.title = @"图标白名单";
     self.navigationItem.rightBarButtonItem = self.editButtonItem;
 }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self refresh]; }
@@ -64,30 +64,20 @@
     self.names = [keys sortedArrayUsingSelector:@selector(compare:)];
     [self.tableView reloadData];
 }
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 3; }
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 2; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 3;
-    if (section == 1) return self.names.count ?: 1;
+    if (section == 0) return self.names.count ?: 1;
     return 1;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"匹配模式", @"图标名称与大小", @""][section];
+    return @[@"图标名称与大小", @""][section];
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 0) return @"白名单：只按名单中的图标与大小缩放；黑名单：名单中的图标不缩放，其余按比例。";
-    if (section == 1) return @"名称为微信图标资源名，不区分大小写，自动忽略扩展名与 @2x/@3x。";
+    if (section == 0) return @"只有名单中的图标会按设定大小缩放，其余图标保持原样。名称不区分大小写，自动忽略扩展名与 @2x/@3x。";
     return @"";
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) {
-        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"mode"] ?:
-            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"mode"];
-        cell.textLabel.text = @[@"关闭", @"白名单", @"黑名单"][indexPath.row];
-        cell.accessoryType = ICCListMode() == indexPath.row ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-        return cell;
-    }
-    if (indexPath.section == 1) {
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"rule"] ?:
             [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"rule"];
         cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -109,17 +99,13 @@
     return cell;
 }
 - (BOOL)tableView:(__unused UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
-    return indexPath.section == 1 && self.names.count > 0;
+    return indexPath.section == 0 && self.names.count > 0;
 }
 - (void)tableView:(__unused UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (style != UITableViewCellEditingStyleDelete || indexPath.section != 1 || (NSUInteger)indexPath.row >= self.names.count) return;
+    if (style != UITableViewCellEditingStyleDelete || indexPath.section != 0 || (NSUInteger)indexPath.row >= self.names.count) return;
     NSMutableDictionary *rules = [ICCPreferenceValues()[ICCNameRulesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
     [rules removeObjectForKey:self.names[(NSUInteger)indexPath.row]];
     if (!ICCSavePreference(ICCNameRulesKey, rules)) { [self showSaveError]; return; }
-    [self refresh];
-}
-- (void)saveMode:(NSInteger)mode {
-    if (!ICCSavePreference(ICCListModeKey, @(mode))) [self showSaveError];
     [self refresh];
 }
 - (void)promptRule:(NSString *)initialName percent:(NSInteger)percent {
@@ -152,7 +138,7 @@
 }
 - (void)showInvalidName {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"输入无效"
-        message:@"图标名仅支持字母与数字，大小需为 50–150。" preferredStyle:UIAlertControllerStyleAlert];
+        message:@"图标名可含字母、数字、下划线与连字符，且至少一个字母或数字；大小需为 50–150。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
@@ -165,8 +151,7 @@
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == 0) { [self saveMode:indexPath.row]; return; }
-    if (indexPath.section == 1) {
+    if (indexPath.section == 0) {
         if (!self.names.count) return;
         NSString *name = self.names[indexPath.row];
         NSInteger percent = [ICCPreferenceValues()[ICCNameRulesKey][name] integerValue];
@@ -174,6 +159,403 @@
         return;
     }
     [self promptRule:nil percent:100];
+}
+@end
+
+@class ICCDyeWhitelistController;
+
+// Random-mode whitelist editor: icon names that keep their original color.
+@interface ICCDyeWhitelistController : UITableViewController
+@property(nonatomic, copy) NSArray<NSString *> *names;
+@end
+@implementation ICCDyeWhitelistController
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"随机染色白名单";
+    self.navigationItem.rightBarButtonItem = self.editButtonItem;
+}
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self refresh]; }
+- (void)refresh {
+    NSArray *white = ICCPreferenceValues()[ICCDyeWhitelistKey];
+    self.names = [white isKindOfClass:NSArray.class] ? white : @[];
+    [self.tableView reloadData];
+}
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 2; }
+- (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return section == 0 ? (self.names.count ?: 1) : 1;
+}
+- (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    return section == 0 ? @"保留原色的图标" : @"";
+}
+- (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    return section == 0 ? @"名单中的图标在随机模式下不使用随机颜色，保持微信原始颜色。" : @"";
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 0) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"wl"] ?:
+            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"wl"];
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        cell.textLabel.text = self.names.count ? self.names[(NSUInteger)indexPath.row] : @"暂无条目";
+        if (!self.names.count) cell.textLabel.textColor = UIColor.tertiaryLabelColor;
+        else cell.textLabel.textColor = UIColor.labelColor;
+        return cell;
+    }
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"wladd"] ?:
+        [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"wladd"];
+    cell.textLabel.text = @"添加图标名称";
+    cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    cell.textLabel.textColor = UIColor.systemBlueColor;
+    return cell;
+}
+- (BOOL)tableView:(__unused UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    return indexPath.section == 0 && self.names.count > 0;
+}
+- (void)tableView:(__unused UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (style != UITableViewCellEditingStyleDelete || indexPath.section != 0 ||
+        (NSUInteger)indexPath.row >= self.names.count) return;
+    NSMutableArray *white = [ICCPreferenceValues()[ICCDyeWhitelistKey] mutableCopy] ?: [NSMutableArray array];
+    [white removeObjectAtIndex:(NSUInteger)indexPath.row];
+    if (!ICCSavePreference(ICCDyeWhitelistKey, white)) [self saveError];
+    [self refresh];
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section != 0) {
+        [self promptAdd];
+        return;
+    }
+    if (!self.names.count) { [self promptAdd]; return; }
+    NSString *name = self.names[(NSUInteger)indexPath.row];
+    __weak typeof(self) weak = self;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [alert addAction:[UIAlertAction actionWithTitle:@"删除" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+        NSMutableArray *white = [ICCPreferenceValues()[ICCDyeWhitelistKey] mutableCopy] ?: [NSMutableArray array];
+        [white removeObject:name];
+        if (!ICCSavePreference(ICCDyeWhitelistKey, white)) [weak saveError];
+        [weak refresh];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    alert.popoverPresentationController.sourceView = [tableView cellForRowAtIndexPath:indexPath];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)promptAdd {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"添加图标名称"
+        message:@"输入微信图标资源名" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"icons_filled_home";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    __weak typeof(self) weak = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"添加" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        NSString *name = ICCNormalizeIconName(alert.textFields.firstObject.text);
+        if (!name) { [weak invalid]; return; }
+        NSMutableArray *white = [ICCPreferenceValues()[ICCDyeWhitelistKey] mutableCopy] ?: [NSMutableArray array];
+        if (![white containsObject:name]) [white addObject:name];
+        if (!ICCSavePreference(ICCDyeWhitelistKey, white)) [weak saveError];
+        [weak refresh];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)invalid {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"输入无效"
+        message:@"图标名可含字母、数字、下划线与连字符，且至少一个字母或数字。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)saveError {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"设置未保存"
+        message:@"偏好写入未成功，已重新读取当前配置。请稍后重试。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+    [self refresh];
+}
+@end
+
+// SVG dye settings. Editable color slots (HEX), a per-mode color mapping, a
+// random-mode whitelist and batch color import. Uses only the shared preference
+// API; all names/colors are validated before persistence.
+@interface ICCDyeController : UITableViewController
+@end
+@interface ICCDyeController ()
+@property(nonatomic, strong) NSArray<NSString *> *whitelist;
+@property(nonatomic, strong) NSArray<NSString *> *mapNames;
+@end
+@implementation ICCDyeController
+- (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"SVG 图标染色";
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload)
+        name:ICCPreferencesChangedNotification object:nil];
+}
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
+- (void)reload {
+    NSDictionary *values = ICCPreferenceValues();
+    NSDictionary *map = values[ICCDyeMapKey];
+    NSArray *names = [map isKindOfClass:NSDictionary.class] ? [map allKeys] : @[];
+    self.mapNames = [names sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *white = values[ICCDyeWhitelistKey];
+    self.whitelist = [white isKindOfClass:NSArray.class] ? white : @[];
+    [self.tableView reloadData];
+}
+- (NSInteger)mode { return [ICCPreferenceValues()[ICCDyeModeKey] integerValue]; }
+- (BOOL)enabled { return [ICCPreferenceValues()[ICCDyeEnabledKey] boolValue]; }
+
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 5; }
+- (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    switch (section) {
+        case 0: return 2;                       // switch + mode
+        case 1: return self.mode == 0 ? (NSInteger)ICCDyeSlotCount() + 1 : 1; // random slots + whitelist entry (or note)
+        case 2: return self.mode == 1 ? (NSInteger)self.mapNames.count + 1 : 1; // specific map + add
+        case 3: return 2;                       // import random / import specific
+        default: return 1;                      // clear cache
+    }
+}
+- (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    return @[@"染色系统", @"随机颜色", @"指定颜色映射", @"批量导入", @""][section];
+}
+- (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) return @"关闭后所有 SVG 图标使用微信原始颜色。随机模式把图标稳定分配到启用的颜色槽；指定模式按图标名使用你设定的颜色。";
+    if (section == 1) return self.mode == 0 ? @"留空表示关闭该槽。同一图标每次都分配到同一个颜色槽。" : @"随机颜色槽仅在随机模式下生效。";
+    if (section == 2) return self.mode == 1 ? @"为每个图标名指定一个颜色，未列出的图标保留原色。" : @"指定颜色映射仅在指定模式下生效。";
+    if (section == 3) return @"每行一个颜色，支持 #RGB / #RRGGBB / #RRGGBBAA；最多取前 8 个有效颜色。";
+    return @"清除内存中的颜色对象缓存，下次使用会按当前配置重建。";
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    NSDictionary *values = ICCPreferenceValues();
+    if (indexPath.section == 0) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        cell.textLabel.numberOfLines = 0;
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"启用 SVG 染色";
+            UISwitch *toggle = [UISwitch new];
+            toggle.on = self.enabled;
+            toggle.accessibilityLabel = cell.textLabel.text;
+            [toggle addTarget:self action:@selector(enabledChanged:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = toggle;
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        } else {
+            cell.textLabel.text = @"颜色模式";
+            cell.detailTextLabel.text = self.mode == 0 ? @"随机" : @"指定";
+            cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        }
+        return cell;
+    }
+    if (indexPath.section == 1 && self.mode == 0) {
+        if (indexPath.row < (NSInteger)ICCDyeSlotCount()) {
+            UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"randomslot"] ?:
+                [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"randomslot"];
+            NSArray *slots = values[ICCDyeRandomColorsKey];
+            NSString *hex = indexPath.row < (NSInteger)((NSArray *)slots).count ? slots[(NSUInteger)indexPath.row] : @"";
+            cell.textLabel.text = [NSString stringWithFormat:@"颜色 %lu", (unsigned long)(indexPath.row + 1)];
+            cell.detailTextLabel.text = ICCDyeIsValidHex(hex) ? hex : @"未设置";
+            cell.detailTextLabel.textColor = ICCDyeIsValidHex(hex) ? UIColor.secondaryLabelColor : UIColor.tertiaryLabelColor;
+            cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            return cell;
+        }
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"white"] ?:
+            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"white"];
+        cell.textLabel.text = @"随机染色白名单";
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu 个图标", (unsigned long)self.whitelist.count];
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if (indexPath.section == 2 && self.mode == 1) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"map"] ?:
+            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"map"];
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        if (indexPath.row < (NSInteger)self.mapNames.count) {
+            NSString *name = self.mapNames[(NSUInteger)indexPath.row];
+            cell.textLabel.text = name;
+            cell.detailTextLabel.text = ((NSDictionary *)values[ICCDyeMapKey])[name];
+        } else {
+            cell.textLabel.text = @"添加图标与颜色";
+            cell.detailTextLabel.text = @"";
+            cell.textLabel.textColor = UIColor.systemBlueColor;
+        }
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if (indexPath.section == 3) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        cell.textLabel.text = indexPath.row == 0 ? @"导入随机颜色" : @"导入指定颜色";
+        cell.textLabel.textColor = UIColor.systemBlueColor;
+        return cell;
+    }
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    cell.textLabel.text = @"清除颜色缓存";
+    cell.textLabel.textColor = UIColor.systemRedColor;
+    return cell;
+}
+
+- (BOOL)tableView:(__unused UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    return indexPath.section == 2 && self.mode == 1 && (NSUInteger)indexPath.row < self.mapNames.count;
+}
+- (void)tableView:(__unused UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (style != UITableViewCellEditingStyleDelete || indexPath.section != 2 ||
+        (NSUInteger)indexPath.row >= self.mapNames.count) return;
+    NSMutableDictionary *map = [ICCPreferenceValues()[ICCDyeMapKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+    [map removeObjectForKey:self.mapNames[(NSUInteger)indexPath.row]];
+    if (!ICCSavePreference(ICCDyeMapKey, map)) [self saveError];
+    [self reload];
+}
+
+- (void)enabledChanged:(UISwitch *)toggle {
+    if (!ICCSavePreference(ICCDyeEnabledKey, @(toggle.on))) [self saveError];
+    [self reload];
+}
+- (void)chooseMode {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"颜色模式" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSInteger mode = 0; mode <= 1; ++mode) {
+        NSString *title = mode == 0 ? @"随机" : @"指定";
+        __weak typeof(self) weak = self;
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            if (!ICCSavePreference(ICCDyeModeKey, @(mode))) [weak saveError];
+            [weak reload];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = self.tableView;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+- (void)editRandomSlot:(NSUInteger)index {
+    NSArray *slots = ICCPreferenceValues()[ICCDyeRandomColorsKey];
+    NSString *current = index < slots.count ? slots[index] : @"";
+    [self promptHexTitle:[NSString stringWithFormat:@"颜色 %lu（留空关闭）", (unsigned long)(index + 1)]
+                 current:current done:^(NSString *hex) {
+        NSMutableArray *next = [slots mutableCopy] ?: [NSMutableArray array];
+        while (next.count < ICCDyeSlotCount()) [next addObject:@""];
+        next[index] = hex;
+        if (!ICCSavePreference(ICCDyeRandomColorsKey, next)) [self saveError];
+        [self reload];
+    }];
+}
+- (void)promptHexTitle:(NSString *)title current:(NSString *)current done:(void (^)(NSString *hex))done {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+        message:@"输入 #RGB / #RRGGBB / #RRGGBBAA，留空关闭" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.text = current ?: @"";
+        field.placeholder = @"#FF9500";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        NSString *text = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (text.length == 0) { done(@""); return; }
+        NSString *hex = ICCDyeNormalizeHex(text);
+        if (!hex) { [self invalidHex]; return; }
+        done(hex);
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)promptMap:(NSString *)initialName {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:initialName ? @"编辑映射" : @"添加图标与颜色"
+        message:@"输入图标资源名与颜色（#RRGGBB）" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"图标名称，如 icons_filled_home";
+        field.text = initialName ?: @"";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"#FF9500";
+        NSDictionary *map = ICCPreferenceValues()[ICCDyeMapKey];
+        field.text = initialName ? (map[initialName] ?: @"") : @"";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weak = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        NSString *name = ICCNormalizeIconName(alert.textFields[0].text);
+        NSString *hex = ICCDyeNormalizeHex(alert.textFields[1].text);
+        if (!name || !hex) { [weak invalidHex]; return; }
+        NSMutableDictionary *map = [ICCPreferenceValues()[ICCDyeMapKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+        if (initialName && ![initialName isEqualToString:name]) [map removeObjectForKey:initialName];
+        map[name] = hex;
+        if (!ICCSavePreference(ICCDyeMapKey, map)) [weak saveError];
+        [weak reload];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)editWhitelist {
+    ICCDyeWhitelistController *list = [ICCDyeWhitelistController new];
+    [self.navigationController pushViewController:list animated:YES];
+}
+- (void)importColors:(BOOL)random {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:(random ? @"导入随机颜色" : @"导入指定颜色")
+        message:@"每行一个颜色，最多前 8 个有效颜色" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"#FF0000 #00FF00 #0000FF";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    __weak typeof(self) weak = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"导入" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+        NSString *text = alert.textFields.firstObject.text ?: @"";
+        NSArray *lines = [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
+        NSMutableArray *hexes = [NSMutableArray array];
+        for (NSString *line in lines) {
+            NSString *hex = ICCDyeNormalizeHex(line);
+            if (hex) [hexes addObject:hex];
+            if (hexes.count >= ICCDyeSlotCount()) break;
+        }
+        if (!hexes.count) { [weak invalidHex]; return; }
+        NSMutableArray *slots = [NSMutableArray arrayWithCapacity:ICCDyeSlotCount()];
+        for (NSUInteger i = 0; i < ICCDyeSlotCount(); ++i) [slots addObject:(i < hexes.count ? hexes[i] : @"")];
+        NSString *key = random ? ICCDyeRandomColorsKey : ICCDyeSpecificColorsKey;
+        if (!ICCSavePreference(key, slots)) [weak saveError];
+        [weak reload];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)clearCache {
+    ICCDyeResetColorCache();
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"已清除" message:@"颜色缓存已清空"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)invalidHex {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"输入无效"
+        message:@"请使用 #RGB / #RRGGBB / #RRGGBBAA 格式，图标名为字母数字下划线连字符。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)saveError {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"设置未保存"
+        message:@"偏好写入未成功，已重新读取当前配置。请稍后重试。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+    [self reload];
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == 0) { if (indexPath.row == 1) [self chooseMode]; return; }
+    if (indexPath.section == 1 && self.mode == 0) {
+        if (indexPath.row < (NSInteger)ICCDyeSlotCount()) [self editRandomSlot:(NSUInteger)indexPath.row];
+        else [self editWhitelist];
+        return;
+    }
+    if (indexPath.section == 2 && self.mode == 1) {
+        NSString *name = (NSUInteger)indexPath.row < self.mapNames.count ? self.mapNames[(NSUInteger)indexPath.row] : nil;
+        [self promptMap:name];
+        return;
+    }
+    if (indexPath.section == 3) { [self importColors:indexPath.row == 0]; return; }
+    if (indexPath.section == 4) { [self clearCache]; return; }
 }
 @end
 
@@ -254,27 +636,25 @@
     });
 }
 - (void)scaleTrackingFinished:(__unused UISlider *)slider { [self preferencesChanged:nil]; }
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 4; }
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 5; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     NSInteger count = (NSInteger)[self keysForSection:section].count;
     if (section == 2) count += 1;
     return count > 0 ? count : 1;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"总开关", @"会话与列表", @"界面图标", @"恢复默认"][section];
+    return @[@"总开关", @"会话与列表", @"界面图标", @"SVG 图标染色", @"恢复默认"][section];
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSDictionary *values = ICCPreferenceValues();
     if ([self isNameListRow:indexPath]) {
         UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"namelist"] ?:
             [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"namelist"];
-        cell.textLabel.text = @"图标黑白名单";
+        cell.textLabel.text = @"图标白名单";
         cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
         NSDictionary *rules = values[ICCNameRulesKey];
         NSUInteger count = [rules isKindOfClass:NSDictionary.class] ? ((NSDictionary *)rules).count : 0;
-        NSInteger mode = ICCListMode();
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %lu 个图标",
-            @[@"关闭", @"白名单", @"黑名单"][mode], (unsigned long)count];
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu 个图标", (unsigned long)count];
         cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
@@ -306,6 +686,11 @@
         toggle.accessibilityLabel = cell.textLabel.text;
         [toggle addTarget:self action:@selector(enabledChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle; cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else if (indexPath.section == 3) {
+        cell.textLabel.text = @"SVG 图标染色";
+        cell.detailTextLabel.text = [values[ICCDyeEnabledKey] boolValue] ? @"已启用" : @"未启用";
+        cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
         cell.textLabel.text = @"恢复全部默认设置";
         cell.textLabel.textColor = UIColor.systemRedColor;
@@ -373,7 +758,11 @@
         return;
     }
     if ([self isSliderSection:indexPath.section]) { [self editPercentageAtRow:indexPath]; return; }
-    if (indexPath.section != 3) return;
+    if (indexPath.section == 3) {
+        [self.navigationController pushViewController:[ICCDyeController new] animated:YES];
+        return;
+    }
+    if (indexPath.section != 4) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复默认设置？"
         message:@"将关闭本插件，并把七个比例恢复为 100%。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];

@@ -5,8 +5,14 @@
 
 NSString *const ICCDomain = @"com.zuotian.iconcustom";
 NSString *const ICCPreferencesChangedNotification = @"com.zuotian.iconcustom/ReloadPrefs";
-NSString *const ICCListModeKey = @"listMode";
 NSString *const ICCNameRulesKey = @"nameRules";
+NSString *const ICCDyeEnabledKey = @"dyeEnabled";
+NSString *const ICCDyeModeKey = @"dyeMode";
+NSString *const ICCDyeRandomColorsKey = @"dyeRandomColors";
+NSString *const ICCDyeSpecificColorsKey = @"dyeSpecificColors";
+NSString *const ICCDyeMapKey = @"dyeMap";
+NSString *const ICCDyeWhitelistKey = @"dyeWhitelist";
+NSUInteger const ICCDyeSlotCountValue = 8;
 // Predecessor packages. Read once for value import; never written back.
 static NSString *const ICCLegacyCore = @"com.zuotian.customiconsize";
 static NSString *const ICCLegacyExtra = @"com.zuotian.iconsizeex";
@@ -20,7 +26,11 @@ static NSDictionary<NSString *, id> *ICCDefaults(void) {
               @"friendScale": @100, @"publicScale": @100,
               @"toolbarScale": @100, @"attachmentScale": @100,
               @"bottomScale": @100, @"menuScale": @100, @"globalScale": @100,
-              ICCListModeKey: @0, ICCNameRulesKey: @{} };
+              ICCNameRulesKey: @{},
+              ICCDyeEnabledKey: @NO, ICCDyeModeKey: @0,
+              ICCDyeRandomColorsKey: @[@"", @"", @"", @"", @"", @"", @"", @""],
+              ICCDyeSpecificColorsKey: @[@"", @"", @"", @"", @"", @"", @"", @""],
+              ICCDyeMapKey: @{}, ICCDyeWhitelistKey: @[] };
 }
 static double ICCMaximum(NSString *key) {
     return ([key isEqualToString:@"friendScale"] || [key isEqualToString:@"publicScale"]) ? 125.0 : 150.0;
@@ -35,16 +45,82 @@ NSString *ICCNormalizeIconName(NSString *raw) {
         name = [name substringToIndex:name.length - 3];
     name = [name lowercaseString];
     if (!name.length || name.length > 120) return nil;
-    NSCharacterSet *allowed = [NSCharacterSet alphanumericCharacterSet];
-    for (NSUInteger i = 0; i < name.length; ++i)
-        if (![allowed characterIsMember:[name characterAtIndex:i]]) return nil;
-    return name;
+    NSMutableCharacterSet *allowed = [NSMutableCharacterSet alphanumericCharacterSet];
+    [allowed addCharactersInString:@"_-"];
+    NSCharacterSet *alnum = [NSCharacterSet alphanumericCharacterSet];
+    BOOL hasAlnum = NO;
+    for (NSUInteger i = 0; i < name.length; ++i) {
+        unichar ch = [name characterAtIndex:i];
+        if (![allowed characterIsMember:ch]) return nil;
+        if ([alnum characterIsMember:ch]) hasAlnum = YES;
+    }
+    return hasAlnum ? name : nil;
 }
+NSUInteger ICCDyeSlotCount(void) { return ICCDyeSlotCountValue; }
+
+// Accept #RGB / #RRGGBB / #RRGGBBAA, normalize to #RRGGBBAA. Nil on anything else.
+NSString *ICCDyeNormalizeHex(NSString *raw) {
+    if (![raw isKindOfClass:NSString.class]) return nil;
+    NSString *text = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (text.length && [text characterAtIndex:0] == '#') text = [text substringFromIndex:1];
+    NSUInteger length = text.length;
+    if (length != 3 && length != 6 && length != 8) return nil;
+    NSCharacterSet *hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"];
+    for (NSUInteger i = 0; i < length; ++i)
+        if (![hex characterIsMember:[text characterAtIndex:i]]) return nil;
+    NSString *expanded;
+    if (length == 3) {
+        unichar r = [text characterAtIndex:0], g = [text characterAtIndex:1], b = [text characterAtIndex:2];
+        expanded = [NSString stringWithFormat:@"%c%c%c%c%c%c", r, r, g, g, b, b];
+    } else expanded = text;
+    if (expanded.length == 6) expanded = [expanded stringByAppendingString:@"FF"];
+    return [@"#" stringByAppendingString:[expanded lowercaseString]];
+}
+BOOL ICCDyeIsValidHex(NSString *raw) { return ICCDyeNormalizeHex(raw) != nil; }
+
+static NSArray *ICCSanitizeColorSlots(id value) {
+    if (![value isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray *result = [NSMutableArray arrayWithCapacity:ICCDyeSlotCountValue];
+    NSArray *input = (NSArray *)value;
+    for (NSUInteger i = 0; i < ICCDyeSlotCountValue; ++i) {
+        NSString *hex = i < input.count ? ICCDyeNormalizeHex(input[i]) : nil;
+        [result addObject:hex ?: @""];
+    }
+    return [result copy];
+}
+static NSArray *ICCSanitizeNameArray(id value) {
+    if (![value isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray *result = [NSMutableArray array];
+    for (id raw in (NSArray *)value) {
+        NSString *name = ICCNormalizeIconName(raw);
+        if (!name || [result containsObject:name]) continue;
+        [result addObject:name];
+        if (result.count >= 200) break;
+    }
+    return [result copy];
+}
+
 static id ICCSanitize(NSString *key, id value) {
-    if ([key isEqualToString:ICCListModeKey]) {
+    if ([key isEqualToString:ICCDyeEnabledKey] || [key isEqualToString:ICCDyeModeKey]) {
         if (![value isKindOfClass:NSNumber.class]) return nil;
-        long mode = [value longValue];
-        return @(mode >= 0 && mode <= 2 ? mode : 0);
+        long number = [value longValue];
+        if ([key isEqualToString:ICCDyeEnabledKey]) return @(number != 0);
+        return @(number == 1 ? 1 : 0);
+    }
+    if ([key isEqualToString:ICCDyeRandomColorsKey] || [key isEqualToString:ICCDyeSpecificColorsKey])
+        return ICCSanitizeColorSlots(value);
+    if ([key isEqualToString:ICCDyeWhitelistKey]) return ICCSanitizeNameArray(value);
+    if ([key isEqualToString:ICCDyeMapKey]) {
+        if (![value isKindOfClass:NSDictionary.class]) return nil;
+        NSMutableDictionary *clean = [NSMutableDictionary dictionary];
+        for (NSString *raw in (NSDictionary *)value) {
+            NSString *name = ICCNormalizeIconName(raw);
+            NSString *hex = ICCDyeNormalizeHex(((NSDictionary *)value)[raw]);
+            if (!name || !hex) continue;
+            clean[name] = hex;
+            if (clean.count >= 200) break;
+        }
+        return [clean copy];
     }
     if ([key isEqualToString:ICCNameRulesKey]) {
         if (![value isKindOfClass:NSDictionary.class]) return nil;
@@ -118,10 +194,6 @@ NSDictionary<NSString *, id> *ICCPreferenceValues(void) {
     }
     ICCReloadPreferences();
     @synchronized (ICCSettingsController.class) { return ICCValues; }
-}
-NSInteger ICCListMode(void) {
-    id value = ICCPreferenceValues()[ICCListModeKey];
-    return [value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
 }
 NSInteger ICCNameRulePercent(NSString *normalizedName) {
     NSString *key = ICCNormalizeIconName(normalizedName);

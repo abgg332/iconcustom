@@ -19,8 +19,9 @@ ARCH = 'iphoneos-arm64e'
 DYLIB = 'Library/MobileSubstrate/DynamicLibraries/IconCustom.dylib'
 FILTER = 'Library/MobileSubstrate/DynamicLibraries/IconCustom.plist'
 BUNDLE = 'Library/Application Support/IconCustom.bundle'
-FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCRuntime.m',
-         'Sources/ICCPreferences.m', 'Sources/ICCSettings.m', 'Sources/ICCRegistration.m']
+FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
+         'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
+         'Sources/ICCRegistration.m']
 LAYOUT = 'layout/' + BUNDLE
 PAYLOAD = {DYLIB, FILTER, BUNDLE + '/AuthorAvatar.png', BUNDLE + '/Info.plist'}
 BUNDLES = ['com.tencent.xin', 'com.tencent.wx', 'com.tencent.qy.xin', 'com.tencent.mm.xin']
@@ -121,7 +122,14 @@ def source(root):
     registration = (root / 'Sources/ICCRegistration.m').read_text()
     for bundle in BUNDLES:
         need('@"' + bundle + '"' in registration, 'registration gate missing bundle: ' + bundle)
+    dye = (root / 'Sources/ICCDyeRuntime.m').read_text()
+    need('objc_getClass("MMThemeManager")' in dye, 'dye must target MMThemeManager')
+    need('svgImageNamed:size:color:alpha:angle:ignoreNotFound:' in dye, 'dye core selector missing')
+    need('ICCDyeMethodMatches' in dye, 'dye signature guard missing')
+    need('ICCDyeColorForName' in dye, 'dye color resolver missing')
     prefs = (root / 'Sources/ICCPreferences.m').read_text()
+    for dk in ('dyeEnabled', 'dyeMode', 'dyeRandomColors', 'dyeSpecificColors', 'dyeMap', 'dyeWhitelist'):
+        need('@"' + dk + '"' in prefs, 'missing dye preference default: ' + dk)
     for key in SCALE_KEYS:
         need('@"' + key + '": @100' in prefs, 'missing preference default: ' + key)
     need('@"enabled": @NO' in prefs, 'missing master switch default')
@@ -131,7 +139,7 @@ def source(root):
         need(legacy[0] in prefs and legacy[1] in prefs, 'missing legacy import: ' + legacy[1])
     return {'source': str(root), 'files_sha256': actual, 'compiled_sources': FILES,
             'core_targets': CORE_TARGETS, 'extra_targets': EXTRA_TARGETS,
-            'scale_keys': SCALE_KEYS, 'source_audit': 'PASS'}
+            'dye_target': 'MMThemeManager', 'scale_keys': SCALE_KEYS, 'source_audit': 'PASS'}
 
 
 def tar_members(blob, expected):
