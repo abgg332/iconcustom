@@ -57,6 +57,8 @@ static NSString *const ICCAnimationKey = @"com.zuotian.iconcustom.extra.visual-s
 static NSHashTable<UIView *> *ICCOwners;
 static NSMutableDictionary *ICCHooks;
 static char ICCLeavesKey;
+static char ICCImageNameKey;
+static IMP ICCImageNamedOrig, ICCImageFileOrig;
 static BOOL ICCBusy;
 static NSString *ICCString(const char *text) {
     return text ? [NSString stringWithUTF8String:text] : @"";
@@ -167,6 +169,41 @@ static UIView *ICCFindGlobal(UIView *owner) {
     return ICCUniqueLeaf(content, owner, NULL, "MMBadgeView", 18.0, 30.0, 6.0, ICCGlobalTarget);
 }
 
+// Capture the resource name at image-load time so the name list can match icons.
+// Only a normalized name string is associated with the image; nothing is exported
+// or logged, and the original image object is returned unchanged.
+static UIImage *ICCImageNamedHook(id self, SEL cmd, NSString *name) {
+    UIImage *image = ((UIImage *(*)(id, SEL, NSString *))ICCImageNamedOrig)(self, cmd, name);
+    NSString *clean = ICCNormalizeIconName(name);
+    if (image && clean)
+        objc_setAssociatedObject(image, &ICCImageNameKey, clean, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    return image;
+}
+static UIImage *ICCImageFileHook(id self, SEL cmd, NSString *path) {
+    UIImage *image = ((UIImage *(*)(id, SEL, NSString *))ICCImageFileOrig)(self, cmd, path);
+    NSString *clean = ICCNormalizeIconName(path);
+    if (image && clean)
+        objc_setAssociatedObject(image, &ICCImageNameKey, clean, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    return image;
+}
+static void ICCInstallNameCapture(void) {
+    Class imageClass = objc_getClass("UIImage");
+    if (!imageClass) return;
+    Class meta = object_getClass(imageClass);
+    SEL named = sel_registerName("imageNamed:");
+    Method mn = class_getClassMethod(imageClass, named);
+    if (mn && method_getNumberOfArguments(mn) == 3 && !ICCImageNamedOrig) {
+        char ret[8] = {0}; method_getReturnType(mn, ret, sizeof(ret));
+        if (*ICCUnqual(ret) == '@') MSHookMessageEx(meta, named, (IMP)ICCImageNamedHook, &ICCImageNamedOrig);
+    }
+    SEL contents = sel_registerName("imageWithContentsOfFile:");
+    Method mc = class_getClassMethod(imageClass, contents);
+    if (mc && method_getNumberOfArguments(mc) == 3 && !ICCImageFileOrig) {
+        char ret[8] = {0}; method_getReturnType(mc, ret, sizeof(ret));
+        if (*ICCUnqual(ret) == '@') MSHookMessageEx(meta, contents, (IMP)ICCImageFileHook, &ICCImageFileOrig);
+    }
+}
+
 // Icon-name list overrides the per-target slider using the loaded asset name.
 // mode 0: sliders unchanged. mode 1 (whitelist): listed -> listed percent, else no scale.
 // mode 2 (blacklist): listed -> no scale, else slider percent. Name lookup is fail-closed.
@@ -177,7 +214,7 @@ static CGFloat ICCListScaleForLeaf(UIView *leaf, CGFloat fallback, ICCTarget tar
     NSString *name = nil;
     if ([leaf isKindOfClass:UIImageView.class]) {
         UIImage *image = ((UIImageView *)leaf).image;
-        name = ICCNormalizeIconName(image.imageAsset.assetName);
+        name = objc_getAssociatedObject(image, &ICCImageNameKey);
     }
     NSInteger listed = name ? ICCNameRulePercent(name) : 0;
     if (mode == 1) {
@@ -281,6 +318,7 @@ void ICCStartExtraRuntime(void) {
     if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ ICCStartExtraRuntime(); }); return; }
     if (!ICCOwners) ICCOwners = [NSHashTable weakObjectsHashTable];
     if (!ICCHooks) ICCHooks = [NSMutableDictionary dictionary];
+    ICCInstallNameCapture();
     ICC_INSTALL("MMTabBarItemView", ICCBottom);
     ICC_INSTALL("MMMenuItemView", ICCMenu);
     ICC_INSTALL("MMTableViewCell", ICCGlobal);
@@ -339,5 +377,7 @@ NSDictionary<NSString *, id> *ICCExtraRuntimeStatus(void) {
              @"counterScope":@"process-lifetime-saturating-events-not-unique-views",
              @"effectProof":@"submission-and-key-presence-only-not-rendered-pixels-or-visual-success",
              @"visualTechnique":@"additive-presentation-transform-device-validation-pending",
+             @"nameCapture":@{@"imageNamed":@(ICCImageNamedOrig != NULL),
+                              @"imageWithContentsOfFile":@(ICCImageFileOrig != NULL)},
              @"hooks":[ICCHooks copy] ?: @{}};
 }

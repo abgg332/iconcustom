@@ -88,6 +88,10 @@ class Model(unittest.TestCase):
         self.assertIn('if (++count > 1)', EXTRA)
         self.assertIn('if (!imageView.image) continue', EXTRA)
         self.assertIn('ICCVisibleInOwner(view, owner)', EXTRA)
+        self.assertIn('ICCInstallNameCapture', EXTRA)
+        self.assertIn('MSHookMessageEx(meta, named', EXTRA)
+        self.assertIn('objc_getAssociatedObject(image, &ICCImageNameKey)', EXTRA)
+        self.assertNotIn('imageAsset.assetName', EXTRA)
         self.assertIn('ICCPanelVisible(', CORE)
         self.assertIn('if (!((UIImageView *)image).image)', CORE)
 
