@@ -93,7 +93,6 @@ static void ICCRestoreCorner(UIView *view) {
         view.layer.borderWidth = [original[@"borderWidth"] floatValue];
         id bc = original[@"borderColor"];
         view.layer.borderColor = [bc isKindOfClass:UIColor.class] ? ((UIColor *)bc).CGColor : NULL;
-        if (@available(iOS 13.0, *)) view.layer.cornerCurve = (CACornerCurve)[original[@"curve"] integerValue];
     } else {
         view.layer.cornerRadius = 0;
         view.layer.masksToBounds = NO;
@@ -114,8 +113,7 @@ static void ICCApplyCorner(UIView *view, NSString *slug, CGFloat defaultRadius) 
         NSDictionary *original = @{ @"radius": @(view.layer.cornerRadius),
             @"masks": @(view.layer.masksToBounds),
             @"borderWidth": @(view.layer.borderWidth),
-            @"borderColor": view.layer.borderColor ? (id)[UIColor colorWithCGColor:view.layer.borderColor] : (id)[NSNull null],
-            @"curve": @(view.layer.cornerCurve) };
+            @"borderColor": view.layer.borderColor ? (id)[UIColor colorWithCGColor:view.layer.borderColor] : (id)[NSNull null] };
         objc_setAssociatedObject(view, &ICCVisualOriginalKey, original, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (!ICCVisualViews) ICCVisualViews = [NSHashTable weakObjectsHashTable];
         [ICCVisualViews addObject:view];
