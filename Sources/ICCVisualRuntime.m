@@ -98,15 +98,17 @@ static BOOL ICCHook(id cls, BOOL meta, SEL sel, IMP hook, IMP *old, NSUInteger a
     if (!m || method_getNumberOfArguments(m) != args + 2) return NO;
     char type[128] = {0};
     method_getReturnType(m, type, sizeof(type));
-    while (*type == 'r' || *type == 'n' || *type == 'N' || *type == 'o' || *type == 'O' || *type == 'R' || *type == 'V') ++type;
-    if (*type != returnCode) return NO;
+    const char *cursor = type;
+    while (*cursor == 'r' || *cursor == 'n' || *cursor == 'N' || *cursor == 'o' || *cursor == 'O' || *cursor == 'R' || *cursor == 'V') ++cursor;
+    if (*cursor != returnCode) return NO;
     for (NSUInteger i = 0; i < args; ++i) {
         memset(type, 0, sizeof(type));
         method_getArgumentType(m, (unsigned)i + 2, type, sizeof(type));
-        while (*type == 'r' || *type == 'n' || *type == 'N' || *type == 'o' || *type == 'O' || *type == 'R' || *type == 'V') ++type;
-        if (*type == argCodes[i]) continue;
-        BOOL bothInt = strchr("qilQIL", *type) && strchr("qilQIL", argCodes[i]);
-        BOOL bothBool = (*type == 'B' || *type == 'c') && (argCodes[i] == 'B' || argCodes[i] == 'c');
+        cursor = type;
+        while (*cursor == 'r' || *cursor == 'n' || *cursor == 'N' || *cursor == 'o' || *cursor == 'O' || *cursor == 'R' || *cursor == 'V') ++cursor;
+        if (*cursor == argCodes[i]) continue;
+        BOOL bothInt = strchr("qilQIL", *cursor) && strchr("qilQIL", argCodes[i]);
+        BOOL bothBool = (*cursor == 'B' || *cursor == 'c') && (argCodes[i] == 'B' || argCodes[i] == 'c');
         if (!bothInt && !bothBool) return NO;
     }
     MSHookMessageEx(target, sel, hook, old);
