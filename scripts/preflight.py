@@ -14,7 +14,7 @@ import sys
 import tarfile
 
 PACKAGE = 'com.zuotian.iconcustom'
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 ARCH = 'iphoneos-arm64e'
 DYLIB = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.dylib'
 FILTER = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.plist'
@@ -130,6 +130,7 @@ def source(root):
     need('objc_getClass("WCSVGImage")' in dye, 'dye must cover direct WCSVGImage factories')
     need('imageNamed:color:alpha:' in dye, 'dye WCSVGImage alpha selector missing')
     need('ICCDyeHookTarget' in dye, 'dye metaclass resolution missing')
+    need('imageNamed:size:color:alpha:rotate:' in dye, 'dye sized-theme selector missing')
     prefs = (root / 'Sources/ICCPreferences.m').read_text()
     for dk in ('dyeEnabled', 'dyeMode', 'dyeRandomColors', 'dyeSpecificColors', 'dyeMap', 'dyeWhitelist'):
         need('@"' + dk + '"' in prefs, 'missing dye preference default: ' + dk)

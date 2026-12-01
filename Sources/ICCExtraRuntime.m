@@ -61,6 +61,7 @@ static char ICCImageNameKey;
 static IMP ICCImageNamedOrig, ICCImageFileOrig;
 static IMP ICCImageNamedBundleTraitOld, ICCImageNamedBundleOld;
 static IMP ICCThemeNamedOld, ICCThemeNamedWarnOld, ICCSVGNamedOld;
+static IMP ICCNamedSizeColorAlphaRotateOld;
 static BOOL ICCBusy;
 static NSString *ICCString(const char *text) {
     return text ? [NSString stringWithUTF8String:text] : @"";
@@ -174,92 +175,95 @@ static UIView *ICCFindGlobal(UIView *owner) {
 // Capture the resource name at image-load time so the name list can match icons.
 // Only a normalized name string is associated with the image; nothing is exported
 // or logged, and the original image object is returned unchanged.
+void ICCAssociateIconName(UIImage *image, NSString *raw) {
+    if (!image || ![raw isKindOfClass:NSString.class]) return;
+    NSString *clean = ICCNormalizeIconName(raw);
+    if (clean) objc_setAssociatedObject(image, &ICCImageNameKey, clean, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
 static UIImage *ICCImageNamedHook(id self, SEL cmd, NSString *name) {
     UIImage *image = ((UIImage *(*)(id, SEL, NSString *))ICCImageNamedOrig)(self, cmd, name);
-    NSString *clean = ICCNormalizeIconName(name);
-    if (image && clean)
-        objc_setAssociatedObject(image, &ICCImageNameKey, clean, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    ICCAssociateIconName(image, name);
     return image;
 }
 static UIImage *ICCImageFileHook(id self, SEL cmd, NSString *path) {
     UIImage *image = ((UIImage *(*)(id, SEL, NSString *))ICCImageFileOrig)(self, cmd, path);
-    NSString *clean = ICCNormalizeIconName(path);
-    if (image && clean)
-        objc_setAssociatedObject(image, &ICCImageNameKey, clean, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    ICCAssociateIconName(image, path);
     return image;
 }
 // WeChat loads most theme icons through its own loaders instead of
 // +[UIImage imageNamed:], so each of these loaders is captured too.
-static void ICCAssociateName(UIImage *image, NSString *name) {
-    NSString *clean = ICCNormalizeIconName(name);
-    if (image && clean)
-        objc_setAssociatedObject(image, &ICCImageNameKey, clean, OBJC_ASSOCIATION_COPY_NONATOMIC);
-}
 static UIImage *ICCImageNamedBundleTraitHook(id self, SEL cmd, NSString *name, NSBundle *bundle, id trait) {
     UIImage *image = ((UIImage *(*)(id, SEL, NSString *, NSBundle *, id))ICCImageNamedBundleTraitOld)(self, cmd, name, bundle, trait);
-    ICCAssociateName(image, name);
+    ICCAssociateIconName(image, name);
     return image;
 }
 static UIImage *ICCImageNamedBundleHook(id self, SEL cmd, NSString *name, NSBundle *bundle) {
     UIImage *image = ((UIImage *(*)(id, SEL, NSString *, NSBundle *))ICCImageNamedBundleOld)(self, cmd, name, bundle);
-    ICCAssociateName(image, name);
+    ICCAssociateIconName(image, name);
     return image;
 }
 static UIImage *ICCThemeNamedHook(id self, SEL cmd, NSString *name) {
     UIImage *image = ((UIImage *(*)(id, SEL, NSString *))ICCThemeNamedOld)(self, cmd, name);
-    ICCAssociateName(image, name);
+    ICCAssociateIconName(image, name);
     return image;
 }
 static UIImage *ICCThemeNamedWarnHook(id self, SEL cmd, NSString *name, BOOL warn) {
     UIImage *image = ((UIImage *(*)(id, SEL, NSString *, BOOL))ICCThemeNamedWarnOld)(self, cmd, name, warn);
-    ICCAssociateName(image, name);
+    ICCAssociateIconName(image, name);
     return image;
 }
 static UIImage *ICCSVGNamedHook(id self, SEL cmd, NSString *name) {
     UIImage *image = ((UIImage *(*)(id, SEL, NSString *))ICCSVGNamedOld)(self, cmd, name);
-    ICCAssociateName(image, name);
+    ICCAssociateIconName(image, name);
+    return image;
+}
+static UIImage *ICCNamedSizeColorAlphaRotateHook(id self, SEL cmd, NSString *name, CGSize size, id color, double alpha, int rotate) {
+    UIImage *image = ((UIImage *(*)(id, SEL, NSString *, CGSize, id, double, int))ICCNamedSizeColorAlphaRotateOld)(self, cmd, name, size, color, alpha, rotate);
+    ICCAssociateIconName(image, name);
     return image;
 }
 
 // Install one name-capture hook on the first argument being the resource name.
-// meta=YES hooks a class method (metaclass); verification is fail-closed.
-static BOOL ICCNameHook(Class cls, BOOL meta, const char *selector, IMP hook, IMP *old) {
+// Probes the instance method first, then the class method (metaclass); the hook
+// is installed only after the Objective-C signature is verified (fail-closed).
+static BOOL ICCNameHook(Class cls, const char *selector, IMP hook, IMP *old) {
     if (*old) return YES;
-    Class target = meta ? object_getClass(cls) : cls;
-    if (!target) return NO;
     SEL sel = sel_registerName(selector);
-    Method method = class_getInstanceMethod(target, sel);
-    if (!method || method_getNumberOfArguments(method) < 3) return NO;
     char type[128] = {0};
-    method_getReturnType(method, type, sizeof(type));
-    if (*ICCUnqual(type) != '@') return NO;
-    method_getArgumentType(method, 2, type, sizeof(type));
-    if (*ICCUnqual(type) != '@') return NO;
-    MSHookMessageEx(target, sel, hook, old);
-    return *old != NULL;
+    for (int pass = 0; pass < 2 && cls; ++pass) {
+        Class target = pass == 0 ? cls : object_getClass(cls);
+        if (!target) continue;
+        Method method = class_getInstanceMethod(target, sel);
+        if (!method || method_getNumberOfArguments(method) < 3) continue;
+        method_getReturnType(method, type, sizeof(type));
+        if (*ICCUnqual(type) != '@') continue;
+        method_getArgumentType(method, 2, type, sizeof(type));
+        if (*ICCUnqual(type) != '@') continue;
+        MSHookMessageEx(target, sel, hook, old);
+        return *old != NULL;
+    }
+    return NO;
 }
 static void ICCInstallNameCapture(void) {
     Class imageClass = objc_getClass("UIImage");
     if (imageClass) {
-        Class meta = object_getClass(imageClass);
-        SEL named = sel_registerName("imageNamed:");
-        Method mn = class_getClassMethod(imageClass, named);
-        if (mn && method_getNumberOfArguments(mn) == 3 && !ICCImageNamedOrig) {
-            char ret[8] = {0}; method_getReturnType(mn, ret, sizeof(ret));
-            if (*ICCUnqual(ret) == '@') MSHookMessageEx(meta, named, (IMP)ICCImageNamedHook, &ICCImageNamedOrig);
-        }
-        ICCNameHook(imageClass, YES, "imageWithContentsOfFile:", (IMP)ICCImageFileHook, &ICCImageFileOrig);
-        ICCNameHook(imageClass, YES, "imageNamed:inBundle:", (IMP)ICCImageNamedBundleHook, &ICCImageNamedBundleOld);
-        ICCNameHook(imageClass, YES, "imageNamed:inBundle:compatibleWithTraitCollection:",
+        ICCNameHook(imageClass, "imageNamed:", (IMP)ICCImageNamedHook, &ICCImageNamedOrig);
+        ICCNameHook(imageClass, "imageWithContentsOfFile:", (IMP)ICCImageFileHook, &ICCImageFileOrig);
+        ICCNameHook(imageClass, "imageNamed:inBundle:", (IMP)ICCImageNamedBundleHook, &ICCImageNamedBundleOld);
+        ICCNameHook(imageClass, "imageNamed:inBundle:compatibleWithTraitCollection:",
                     (IMP)ICCImageNamedBundleTraitHook, &ICCImageNamedBundleTraitOld);
     }
     Class theme = objc_getClass("MMThemeManager");
     if (theme) {
-        ICCNameHook(theme, NO, "imageNamed:", (IMP)ICCThemeNamedHook, &ICCThemeNamedOld);
-        ICCNameHook(theme, NO, "imageNamed:warnIfNotFound:", (IMP)ICCThemeNamedWarnHook, &ICCThemeNamedWarnOld);
+        ICCNameHook(theme, "imageNamed:", (IMP)ICCThemeNamedHook, &ICCThemeNamedOld);
+        ICCNameHook(theme, "imageNamed:warnIfNotFound:", (IMP)ICCThemeNamedWarnHook, &ICCThemeNamedWarnOld);
     }
     Class svg = objc_getClass("WCSVGImage");
-    if (svg) ICCNameHook(svg, YES, "imageNamed:", (IMP)ICCSVGNamedHook, &ICCSVGNamedOld);
+    if (svg) {
+        ICCNameHook(svg, "imageNamed:", (IMP)ICCSVGNamedHook, &ICCSVGNamedOld);
+        ICCNameHook(svg, "imageNamed:size:color:alpha:rotate:",
+                    (IMP)ICCNamedSizeColorAlphaRotateHook, &ICCNamedSizeColorAlphaRotateOld);
+    }
 }
 
 // Icon-name list overrides the per-target slider using the loaded asset name.
@@ -427,7 +431,7 @@ NSDictionary<NSString *, id> *ICCExtraRuntimeStatus(void) {
     if (![NSThread isMainThread]) {
         __block NSDictionary *status; dispatch_sync(dispatch_get_main_queue(), ^{ status = ICCExtraRuntimeStatus(); }); return status;
     }
-    return @{@"pluginVersion":@"1.1.0",
+    return @{@"pluginVersion":@"1.2.0",
              @"targets":ICCDiagnosticStatus(),
              @"evidenceVersion":@"8.0.78",
              @"evidenceTargets":@{ICCString(ICCTargetNames[0]):ICCString(ICCEvidenceNames[0]),
@@ -442,6 +446,7 @@ NSDictionary<NSString *, id> *ICCExtraRuntimeStatus(void) {
                               @"imageNamed:inBundle:compatibleWithTraitCollection":@(ICCImageNamedBundleTraitOld != NULL),
                               @"MMThemeManager.imageNamed":@(ICCThemeNamedOld != NULL),
                               @"MMThemeManager.imageNamed:warnIfNotFound":@(ICCThemeNamedWarnOld != NULL),
-                              @"WCSVGImage.imageNamed":@(ICCSVGNamedOld != NULL)},
+                              @"WCSVGImage.imageNamed":@(ICCSVGNamedOld != NULL),
+                              @"WCSVGImage.imageNamed:size:color:alpha:rotate":@(ICCNamedSizeColorAlphaRotateOld != NULL)},
              @"hooks":[ICCHooks copy] ?: @{}};
 }

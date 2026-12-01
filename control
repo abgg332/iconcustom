@@ -1,6 +1,6 @@
 Package: com.zuotian.iconcustom
 Name: DD的图标自定义
-Version: 1.1.0
+Version: 1.2.0
 Architecture: iphoneos-arm64e
 Description: Guarded visual icon scaling for seven WeChat surfaces.
 Maintainer: ZuoTian

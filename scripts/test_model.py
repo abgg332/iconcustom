@@ -96,7 +96,9 @@ class Model(unittest.TestCase):
         self.assertIn('if (!imageView.image) continue', EXTRA)
         self.assertIn('ICCVisibleInOwner(view, owner)', EXTRA)
         self.assertIn('ICCInstallNameCapture', EXTRA)
-        self.assertIn('MSHookMessageEx(meta, named', EXTRA)
+        self.assertIn('ICCAssociateIconName', EXTRA)
+        self.assertIn('ICCAssociateIconName(image, name)', DYE)
+        self.assertIn('MSHookMessageEx(target, sel, hook, old)', EXTRA)
         self.assertIn('objc_getAssociatedObject(image, &ICCImageNameKey)', EXTRA)
         self.assertNotIn('imageAsset.assetName', EXTRA)
         self.assertIn('ICCPanelVisible(', CORE)
@@ -129,11 +131,11 @@ class Model(unittest.TestCase):
         self.assertIn('ICCSavePreference(ICCNameRulesKey', SETTINGS)
         self.assertIn('ICCNormalizeIconName(alert.textFields[0].text)', SETTINGS)
         # Red-lined copy must be gone.
-        for removed in ('ZuoTian · 1.1.0', '查看适配信息'):
+        for removed in ('ZuoTian · 1.2.0', '查看适配信息'):
             self.assertNotIn(removed, SETTINGS)
 
     def test_single_registration_entry(self):
-        self.assertIn('@"DD的图标自定义", @"1.1.0", controllerName', REGISTRATION)
+        self.assertIn('@"DD的图标自定义", @"1.2.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
 
     def test_dye_runtime_fail_closed(self):
@@ -151,6 +153,7 @@ class Model(unittest.TestCase):
         self.assertIn('objc_getClass("WCSVGImage")', DYE)
         self.assertIn('imageNamed:color:alpha:', DYE)
         self.assertIn('ICCDyeHookTarget', DYE)
+        self.assertIn('imageNamed:size:color:alpha:rotate:', DYE)
         self.assertNotIn('NSLog', DYE)
 
     def test_dye_ui_present(self):
@@ -173,7 +176,7 @@ class Model(unittest.TestCase):
     def test_predecessors_cannot_coexist(self):
         self.assertIn('Conflicts: com.zuotian.customiconsize, com.zuotian.iconsizeex', CONTROL)
         self.assertIn('Package: com.zuotian.iconcustom', CONTROL)
-        self.assertIn('Version: 1.1.0', CONTROL)
+        self.assertIn('Version: 1.2.0', CONTROL)
         self.assertIn('Name: DD的图标自定义', CONTROL)
 
     def test_legacy_values_are_imported_once(self):

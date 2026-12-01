@@ -20,6 +20,8 @@ FOUNDATION_EXPORT NSString *const ICCPreferencesChangedNotification;
 // nameRules maps a normalized icon resource name to a percent (50–150).
 FOUNDATION_EXPORT NSString *const ICCNameRulesKey;
 FOUNDATION_EXPORT NSString * ICCNormalizeIconName(NSString * _Nullable raw);
+// Bind a normalized resource name to an image instance for whitelist matching.
+FOUNDATION_EXPORT void ICCAssociateIconName(UIImage * _Nullable image, NSString * _Nullable raw);
 // Percent for a normalized name, or 0 if absent (not whitelisted).
 FOUNDATION_EXPORT NSInteger ICCNameRulePercent(NSString *normalizedName);
 FOUNDATION_EXPORT ICCConfig ICCCurrentConfig(void);

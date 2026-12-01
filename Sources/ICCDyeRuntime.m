@@ -31,6 +31,8 @@ static IMP ICCDyeOrigSizeColor;               // svgImageNamed:size:color:
 static IMP ICCDyeOrigFull;                    // svgImageNamed:size:color:alpha:angle:ignoreNotFound:
 static IMP ICCDyeOrigSVGNamedColor;           // WCSVGImage imageNamed:color:
 static IMP ICCDyeOrigSVGNamedColorAlpha;      // WCSVGImage imageNamed:color:alpha:
+static IMP ICCDyeOrigSVGSizeAlphaRotate;      // WCSVGImage imageNamed:size:color:alpha:rotate: (int rotate)
+static IMP ICCDyeOrigSVGSizeAlphaRotateD;     // same selector, double rotate encoding
 static BOOL ICCDyeInstalled;
 
 static const char *ICCUnqualifiedType(const char *type) {
@@ -144,12 +146,33 @@ static UIImage *ICCDyeHookFull(id self, SEL cmd, NSString *name, CGSize size, id
 static UIImage *ICCDyeHookSVGNamedColor(id self, SEL cmd, NSString *name, id color) {
     id resolved = ICCDyeResolveColor(name, color);
     ICCDyeCount(&ICCDyeStats.origCalled);
-    return ((UIImage *(*)(id, SEL, NSString *, id))ICCDyeOrigSVGNamedColor)(self, cmd, name, resolved);
+    UIImage *image = ((UIImage *(*)(id, SEL, NSString *, id))ICCDyeOrigSVGNamedColor)(self, cmd, name, resolved);
+    ICCAssociateIconName(image, name);
+    return image;
 }
 static UIImage *ICCDyeHookSVGNamedColorAlpha(id self, SEL cmd, NSString *name, id color, double alpha) {
     id resolved = ICCDyeResolveColor(name, color);
     ICCDyeCount(&ICCDyeStats.origCalled);
-    return ((UIImage *(*)(id, SEL, NSString *, id, double))ICCDyeOrigSVGNamedColorAlpha)(self, cmd, name, resolved, alpha);
+    UIImage *image = ((UIImage *(*)(id, SEL, NSString *, id, double))ICCDyeOrigSVGNamedColorAlpha)(self, cmd, name, resolved, alpha);
+    ICCAssociateIconName(image, name);
+    return image;
+}
+// Bottom-tab and other sized theme icons: WCSVGImage imageNamed:size:color:alpha:rotate:.
+// Two ABI variants are supported (int or double rotate); each hooks only after its
+// exact encoding is verified.
+static UIImage *ICCDyeHookSVGSizeAlphaRotate(id self, SEL cmd, NSString *name, CGSize size, id color, double alpha, int rotate) {
+    id resolved = ICCDyeResolveColor(name, color);
+    ICCDyeCount(&ICCDyeStats.origCalled);
+    UIImage *image = ((UIImage *(*)(id, SEL, NSString *, CGSize, id, double, int))ICCDyeOrigSVGSizeAlphaRotate)(self, cmd, name, size, resolved, alpha, rotate);
+    ICCAssociateIconName(image, name);
+    return image;
+}
+static UIImage *ICCDyeHookSVGSizeAlphaRotateD(id self, SEL cmd, NSString *name, CGSize size, id color, double alpha, double rotate) {
+    id resolved = ICCDyeResolveColor(name, color);
+    ICCDyeCount(&ICCDyeStats.origCalled);
+    UIImage *image = ((UIImage *(*)(id, SEL, NSString *, CGSize, id, double, double))ICCDyeOrigSVGSizeAlphaRotateD)(self, cmd, name, size, resolved, alpha, rotate);
+    ICCAssociateIconName(image, name);
+    return image;
 }
 
 // Verify a method's argument type codes against an expected pattern.
@@ -234,6 +257,19 @@ void ICCStartDyeRuntime(void) {
         MSHookMessageEx(svgNamedColorAlphaTarget, svgNamedColorAlpha, (IMP)ICCDyeHookSVGNamedColorAlpha, &ICCDyeOrigSVGNamedColorAlpha);
         if (ICCDyeOrigSVGNamedColorAlpha) ICCDyeCount(&ICCDyeStats.hooked);
     }
+    // Sized theme icons (bottom tab among them). The dye warehouse hooks this
+    // WCSVGImage class method; both rotate encodings are tried fail-closed.
+    SEL sizeAlphaRotate = sel_registerName("imageNamed:size:color:alpha:rotate:");
+    Class sizeAlphaRotateTarget = ICCDyeHookTarget(svg, sizeAlphaRotate);
+    if (sizeAlphaRotateTarget && !ICCDyeOrigSVGSizeAlphaRotate &&
+        ICCDyeMethodMatches(sizeAlphaRotateTarget, sizeAlphaRotate, "@", "@{@di", 5)) {
+        MSHookMessageEx(sizeAlphaRotateTarget, sizeAlphaRotate, (IMP)ICCDyeHookSVGSizeAlphaRotate, &ICCDyeOrigSVGSizeAlphaRotate);
+        if (ICCDyeOrigSVGSizeAlphaRotate) ICCDyeCount(&ICCDyeStats.hooked);
+    } else if (sizeAlphaRotateTarget && !ICCDyeOrigSVGSizeAlphaRotateD &&
+        ICCDyeMethodMatches(sizeAlphaRotateTarget, sizeAlphaRotate, "@", "@{@dd", 5)) {
+        MSHookMessageEx(sizeAlphaRotateTarget, sizeAlphaRotate, (IMP)ICCDyeHookSVGSizeAlphaRotateD, &ICCDyeOrigSVGSizeAlphaRotateD);
+        if (ICCDyeOrigSVGSizeAlphaRotateD) ICCDyeCount(&ICCDyeStats.hooked);
+    }
 
     ICCDyeInstalled = YES;
 }
@@ -257,7 +293,8 @@ NSDictionary<NSString *, id> *ICCDyeRuntimeStatus(void) {
             @"svgImageNamed:size:color:": @(ICCDyeOrigSizeColor != NULL),
             @"svgImageNamed:size:color:alpha:angle:ignoreNotFound:": @(ICCDyeOrigFull != NULL),
             @"WCSVGImage.imageNamed:color:": @(ICCDyeOrigSVGNamedColor != NULL),
-            @"WCSVGImage.imageNamed:color:alpha:": @(ICCDyeOrigSVGNamedColorAlpha != NULL)
+            @"WCSVGImage.imageNamed:color:alpha:": @(ICCDyeOrigSVGNamedColorAlpha != NULL),
+            @"WCSVGImage.imageNamed:size:color:alpha:rotate": @(ICCDyeOrigSVGSizeAlphaRotate != NULL || ICCDyeOrigSVGSizeAlphaRotateD != NULL)
         },
         @"randomSlotsActive": @(randomActive),
         @"specificSlotsActive": @(specificActive),
