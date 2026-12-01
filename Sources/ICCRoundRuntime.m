@@ -6,6 +6,7 @@
 //  3) 用 associated object 记录原始 layer 状态与签名，关闭或改值即时还原/重施；
 //  4) fail-closed：校验方法存在且 ABI 匹配才 hook，绝不盲目替换。
 #import "ICC.h"
+#import <substrate.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <math.h>
@@ -86,8 +87,7 @@ static void ICCCollectLayers(UIView *owner, NSMutableArray<CALayer *> *out) {
             [sub isKindOfClass:[UISlider class]] || [sub isKindOfClass:[UIActivityIndicatorView class]]) continue;
         CGSize s = sub.bounds.size;
         UIColor *bg = sub.backgroundColor;
-        CGFloat alpha = 0;
-        if ([bg respondsToSelector:@selector(alphaComponent)]) alpha = [bg alphaComponent];
+        CGFloat alpha = bg ? CGColorGetAlpha(bg.CGColor) : 0;
         if (s.width * s.height < 900 || alpha <= 0.01) continue;
         if (sub.layer) { [out addObject:sub.layer]; ++added; }
     }

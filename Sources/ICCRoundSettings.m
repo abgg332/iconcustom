@@ -2,7 +2,11 @@
 #import "ICC.h"
 
 @interface ICCRoundController ()
-@property(nonatomic) NSUInteger editingIndex; // NSUIntegerMax = 全局
+- (void)promptRadius:(NSString *)key title:(NSString *)title current:(NSInteger)current apply:(void (^ _Nullable)(void))done;
+- (void)showBorderSettings:(NSUInteger)idx;
+- (void)promptColor:(NSString *)key title:(NSString *)title;
+- (void)invalidInput;
+- (void)saveError;
 @end
 
 @implementation ICCRoundController
