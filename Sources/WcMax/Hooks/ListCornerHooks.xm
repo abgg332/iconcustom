@@ -222,7 +222,7 @@ static UIColor* getDynamicBackgroundColor(NSUserDefaults *defaults, int type) {
 }
 
 // 获取动态边框颜色
-static UIColor* getDynamicBorderColor(NSString *lightModeKey, NSString *darkModeKey) {
+static UIColor* getDynamicBorderColor(__unused NSString *lightModeKey, __unused NSString *darkModeKey) {
     NSUserDefaults *ds = PPListDefaults();
     UIColor *lightModeColor = WCStyleCachedColor(ds,kListBorderColorLightKey) ?: UIColor.blackColor;
     UIColor *darkModeColor = WCStyleCachedColor(ds,kListBorderColorDarkKey) ?: UIColor.whiteColor;
@@ -539,7 +539,9 @@ static BOOL PPListVerifiedNativeTable(UITableView *table) {
     if (!table || !PPListHostOwner(PPListNativePageOwner(table))) return NO;
     Class cls=object_getClass(table);
     if (WcMaxIsForeignAppearanceClass(cls) && !PPListHostClass(cls)) return NO;
-    for (id source in @[table.delegate ?: NSNull.null,table.dataSource ?: NSNull.null]) {
+    id delegate = table.delegate;
+    id dataSource = table.dataSource;
+    for (id source in @[delegate ?: NSNull.null,dataSource ?: NSNull.null]) {
         if (source==NSNull.null) continue;
         Class owner=object_getClass(source);
         if (WcMaxIsForeignAppearanceClass(owner) && !PPListHostClass(owner)) return NO;
@@ -567,7 +569,7 @@ static NSInteger PPListTableKind(UITableView *table) {
     // 非列表画布不进入此入口；独立第三方视图已在归属检查中排除。
     return 6;
 }
-static BOOL PPListRootCellAllowed(UITableViewCell *cell, NSInteger kind, BOOL grouped) {
+static BOOL PPListRootCellAllowed(UITableViewCell *cell, NSInteger kind, __unused BOOL grouped) {
     if (!cell || !kind || (WcMaxIsForeignAppearanceView(cell) && !PPListVerifiedNativeCellView(cell,PPListContainingTable(cell.superview)))) return NO;
     NSString *name = NSStringFromClass(object_getClass(cell));
     // Never decorate plugin cards (including plain UIKit cells used as a host).
@@ -1302,8 +1304,11 @@ extern "C" void WcMaxInvalidateNativeListAppearance(void) {
     }
     sPPListConfigValid = NO;
     PPListReadConfiguration();
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     for (UIWindow *window in UIApplication.sharedApplication.windows)
         if (!window.hidden) PPListRefreshTree(window, 0);
+    #pragma clang diagnostic pop
 }
 
 %hook UIViewController
@@ -1343,7 +1348,10 @@ extern "C" void WcMaxInvalidateNativeListAppearance(void) {
         CGFloat oldRadius=PPListCornerRadius(),oldMargin=PPListCornerMargin();
         sPPListConfigValid=NO;PPListReadConfiguration();
         if(wasEnabled==sPPListEnabled && oldRadius==sPPListRadius && oldMargin==sPPListMargin)return;
+        #pragma clang diagnostic push
+        #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         for(UIWindow *window in UIApplication.sharedApplication.windows)
             if(!window.hidden)PPListRefreshTree(window,0);
+        #pragma clang diagnostic pop
     });
 }
