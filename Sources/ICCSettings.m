@@ -666,14 +666,15 @@
     });
 }
 - (void)scaleTrackingFinished:(__unused UISlider *)slider { [self preferencesChanged:nil]; }
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 5; }
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 6; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     NSInteger count = (NSInteger)[self keysForSection:section].count;
     if (section == 2) count += 1;
+    if (section == 4) return 3;
     return count > 0 ? count : 1;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"总开关", @"会话与列表", @"界面图标", @"SVG 图标染色", @"恢复默认"][section];
+    return @[@"总开关", @"会话与列表", @"界面图标", @"SVG 图标染色", @"圆角美化（WcMax）", @"恢复默认"][section];
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSDictionary *values = ICCPreferenceValues();
@@ -716,6 +717,10 @@
         toggle.accessibilityLabel = cell.textLabel.text;
         [toggle addTarget:self action:@selector(enabledChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle; cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else if (indexPath.section == 4) {
+        cell.textLabel.text = @[@"气泡圆角", @"列表圆角", @"圆角相关"][(NSUInteger)indexPath.row];
+        cell.detailTextLabel.text = @"";
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == 3) {
         cell.textLabel.text = @"SVG 图标染色";
         cell.detailTextLabel.text = [values[ICCDyeEnabledKey] boolValue] ? @"已启用" : @"未启用";
@@ -792,7 +797,15 @@
         [self.navigationController pushViewController:[ICCDyeController new] animated:YES];
         return;
     }
-    if (indexPath.section != 4) return;
+    if (indexPath.section == 4) {
+        Class visual = NSClassFromString(@"ICCVisualController");
+        if (visual) {
+            UIViewController *vc = [[visual alloc] initWithStyle:indexPath.row];
+            [self.navigationController pushViewController:vc animated:YES];
+        }
+        return;
+    }
+    if (indexPath.section != 5) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复默认设置？"
         message:@"将关闭本插件，并把七个比例恢复为 100%。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];

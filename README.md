@@ -17,7 +17,7 @@
 
 1. 先卸载旧的两个包（`com.zuotian.customiconsize`、`com.zuotian.iconsizeex`）。本包在
    `control` 里声明了 `Conflicts`，安装器会提示移除；手动先卸载更稳妥。
-2. 安装 `com.zuotian.iconcustom_1.2.0_iphoneos-arm64e.deb`。
+2. 安装 `com.zuotian.iconcustom_1.3.0_iphoneos-arm64e.deb`。
 3. 杀掉微信重开，入口在「我 → 设置」的插件收纳里，标题「DD的图标自定义」。
 
 首次启动会把旧包已调好的比例导入一次（`seeded` 标记，恢复默认后不会重新导入），

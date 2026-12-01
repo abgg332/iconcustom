@@ -14,14 +14,14 @@ import sys
 import tarfile
 
 PACKAGE = 'com.zuotian.iconcustom'
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 ARCH = 'iphoneos-arm64e'
 DYLIB = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.dylib'
 FILTER = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.plist'
 BUNDLE = 'Library/Application Support/DD的图标自定义.bundle'
-FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
+FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m', 'Sources/ICCVisualRuntime.m',
          'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
-         'Sources/ICCRegistration.m']
+         'Sources/ICCVisualSettings.m', 'Sources/ICCRegistration.m']
 LAYOUT = 'layout/' + BUNDLE
 PAYLOAD = {DYLIB, FILTER, BUNDLE + '/AuthorAvatar.png', BUNDLE + '/Info.plist'}
 BUNDLES = ['com.tencent.xin', 'com.tencent.wx', 'com.tencent.qy.xin', 'com.tencent.mm.xin']
@@ -131,6 +131,12 @@ def source(root):
     need('imageNamed:color:alpha:' in dye, 'dye WCSVGImage alpha selector missing')
     need('ICCDyeHookTarget' in dye, 'dye metaclass resolution missing')
     need('imageNamed:size:color:alpha:rotate:' in dye, 'dye sized-theme selector missing')
+    visual = (root / 'Sources/ICCVisualRuntime.m').read_text()
+    need('CellSourceView' in visual, 'visual bubble target missing')
+    need('BubbleInfo' in visual, 'visual bubble factory target missing')
+    need('NewMainFrameViewController' in visual, 'visual list target missing')
+    need('ICCHook(' in visual, 'visual fail-closed hook missing')
+    need('MMHeadImageView' in visual, 'visual corner targets missing')
     prefs = (root / 'Sources/ICCPreferences.m').read_text()
     for dk in ('dyeEnabled', 'dyeMode', 'dyeRandomColors', 'dyeSpecificColors', 'dyeMap', 'dyeWhitelist'):
         need('@"' + dk + '"' in prefs, 'missing dye preference default: ' + dk)

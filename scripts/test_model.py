@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = (ROOT / 'Sources/ICCCoreRuntime.m').read_text()
 EXTRA = (ROOT / 'Sources/ICCExtraRuntime.m').read_text()
 DYE = (ROOT / 'Sources/ICCDyeRuntime.m').read_text()
+VISUAL = (ROOT / 'Sources/ICCVisualRuntime.m').read_text()
+MAKE = (ROOT / 'Makefile').read_text()
 RUNTIME = (ROOT / 'Sources/ICCRuntime.m').read_text()
 PREFS = (ROOT / 'Sources/ICCPreferences.m').read_text()
 SETTINGS = (ROOT / 'Sources/ICCSettings.m').read_text()
@@ -63,6 +65,7 @@ class Model(unittest.TestCase):
         line = re.search(r'^DD的图标自定义_FILES\s*=\s*(.*)$', make, re.M).group(1)
         self.assertEqual(sorted(line.split()), sorted([
             'Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
+            'Sources/ICCVisualRuntime.m', 'Sources/ICCVisualSettings.m',
             'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
             'Sources/ICCRegistration.m']))
 
@@ -117,7 +120,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(forbidden, combined)
 
     def test_ui_has_seven_sliders_and_master(self):
-        self.assertIn('return 5;', SETTINGS)
+        self.assertIn('return 6;', SETTINGS)
         self.assertIn('@[@"friendScale", @"publicScale", @"toolbarScale", @"attachmentScale"]', SETTINGS)
         self.assertIn('@[@"bottomScale", @"menuScale", @"globalScale"]', SETTINGS)
         for title in ('好友头像', '公众号头像', '聊天输入栏图标', '＋面板功能图标',
@@ -131,11 +134,11 @@ class Model(unittest.TestCase):
         self.assertIn('ICCSavePreference(ICCNameRulesKey', SETTINGS)
         self.assertIn('ICCNormalizeIconName(alert.textFields[0].text)', SETTINGS)
         # Red-lined copy must be gone.
-        for removed in ('ZuoTian · 1.2.0', '查看适配信息'):
+        for removed in ('ZuoTian · 1.3.0', '查看适配信息'):
             self.assertNotIn(removed, SETTINGS)
 
     def test_single_registration_entry(self):
-        self.assertIn('@"DD的图标自定义", @"1.2.0", controllerName', REGISTRATION)
+        self.assertIn('@"DD的图标自定义", @"1.3.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
 
     def test_dye_runtime_fail_closed(self):
@@ -154,6 +157,13 @@ class Model(unittest.TestCase):
         self.assertIn('imageNamed:color:alpha:', DYE)
         self.assertIn('ICCDyeHookTarget', DYE)
         self.assertIn('imageNamed:size:color:alpha:rotate:', DYE)
+        self.assertIn('ICCVisualRuntime.m', MAKE)
+        self.assertIn('ICCVisualSettings.m', MAKE)
+        self.assertIn('@"气泡圆角"', SETTINGS)
+        self.assertIn('@"列表圆角"', SETTINGS)
+        self.assertIn('@"圆角相关"', SETTINGS)
+        self.assertIn('CellSourceView', VISUAL)
+        self.assertIn('NewMainFrameViewController', VISUAL)
         self.assertNotIn('NSLog', DYE)
 
     def test_dye_ui_present(self):
@@ -176,7 +186,7 @@ class Model(unittest.TestCase):
     def test_predecessors_cannot_coexist(self):
         self.assertIn('Conflicts: com.zuotian.customiconsize, com.zuotian.iconsizeex', CONTROL)
         self.assertIn('Package: com.zuotian.iconcustom', CONTROL)
-        self.assertIn('Version: 1.2.0', CONTROL)
+        self.assertIn('Version: 1.3.0', CONTROL)
         self.assertIn('Name: DD的图标自定义', CONTROL)
 
     def test_legacy_values_are_imported_once(self):

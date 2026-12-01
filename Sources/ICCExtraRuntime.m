@@ -431,7 +431,7 @@ NSDictionary<NSString *, id> *ICCExtraRuntimeStatus(void) {
     if (![NSThread isMainThread]) {
         __block NSDictionary *status; dispatch_sync(dispatch_get_main_queue(), ^{ status = ICCExtraRuntimeStatus(); }); return status;
     }
-    return @{@"pluginVersion":@"1.2.0",
+    return @{@"pluginVersion":@"1.3.0",
              @"targets":ICCDiagnosticStatus(),
              @"evidenceVersion":@"8.0.78",
              @"evidenceTargets":@{ICCString(ICCTargetNames[0]):ICCString(ICCEvidenceNames[0]),

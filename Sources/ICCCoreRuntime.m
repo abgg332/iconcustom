@@ -463,7 +463,7 @@ NSDictionary<NSString *, id> *ICCCoreRuntimeStatus(void) {
         __block NSDictionary *s; dispatch_sync(dispatch_get_main_queue(), ^{ s = ICCCoreRuntimeStatus(); }); return s;
     }
     return @{@"targets":ICCDiagnosticStatus(),
-             @"pluginVersion":@"1.2.0",
+             @"pluginVersion":@"1.3.0",
              @"counterScope":@"process-lifetime-saturating-events-not-unique-views",
              @"counterScopeAppliesTo":@"targets",
              @"effectProof":@"submission-and-key-presence-only-not-rendered-pixels-or-visual-success",

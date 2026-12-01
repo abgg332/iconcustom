@@ -42,6 +42,36 @@ FOUNDATION_EXPORT NSString * ICCDyeNormalizeHex(NSString * _Nullable raw); // #R
 FOUNDATION_EXPORT BOOL ICCDyeIsValidHex(NSString * _Nullable raw);
 FOUNDATION_EXPORT NSBundle * _Nullable ICCResourceBundle(void);
 
+
+// Visual features ported from WcMax: bubble corners, list corners, and nine
+// general corner surfaces (avatar / album / search / slide menu / moments /
+// emoticon / input tool / chat nav bar / input box).
+FOUNDATION_EXPORT NSString *const ICCBubbleEnabledKey;
+FOUNDATION_EXPORT NSString *const ICCBubbleRadiusKey;
+FOUNDATION_EXPORT NSString *const ICCBubbleSenderLightKey;
+FOUNDATION_EXPORT NSString *const ICCBubbleSenderDarkKey;
+FOUNDATION_EXPORT NSString *const ICCBubbleReceiverLightKey;
+FOUNDATION_EXPORT NSString *const ICCBubbleReceiverDarkKey;
+FOUNDATION_EXPORT NSString *const ICCBubbleKindsKey;
+FOUNDATION_EXPORT NSString *const ICCListEnabledKey;
+FOUNDATION_EXPORT NSString *const ICCListRadiusKey;
+FOUNDATION_EXPORT NSString *const ICCListMarginKey;
+FOUNDATION_EXPORT NSString *const ICCListTopSpacingKey;
+FOUNDATION_EXPORT NSString *const ICCListNormalSpacingKey;
+FOUNDATION_EXPORT NSString *const ICCListBgLightKey;
+FOUNDATION_EXPORT NSString *const ICCListBgDarkKey;
+FOUNDATION_EXPORT NSString *const ICCListBorderEnabledKey;
+FOUNDATION_EXPORT NSString *const ICCListBorderWidthKey;
+FOUNDATION_EXPORT NSString *const ICCListBorderLightKey;
+FOUNDATION_EXPORT NSString *const ICCListBorderDarkKey;
+FOUNDATION_EXPORT NSString *const ICCCornerEnabledPrefix;
+FOUNDATION_EXPORT NSString *const ICCCornerRadiusPrefix;
+FOUNDATION_EXPORT NSString *const ICCCornerBorderPrefix;
+FOUNDATION_EXPORT NSString *const ICCCornerBorderWidthPrefix;
+FOUNDATION_EXPORT NSString *const ICCCornerColorPrefix;
+FOUNDATION_EXPORT void ICCStartVisualRuntime(void);
+FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCVisualRuntimeStatus(void);
+
 // Two self-contained runtime modules. Each owns its hooks, weak owner table and
 // per-process counters; neither shares state with the other.
 FOUNDATION_EXPORT void ICCStartCoreRuntime(void);
