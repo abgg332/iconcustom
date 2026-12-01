@@ -2,6 +2,8 @@
 #import <UIKit/UIKit.h>
 #import <math.h>
 
+NS_ASSUME_NONNULL_BEGIN
+
 // A single radius policy for native list cards and the plugin settings surfaces.
 // The enable switch still governs WeChat list decoration, not the settings theme.
 static inline CGFloat WcMaxConfiguredListRadius(NSUserDefaults *defaults) {
@@ -40,3 +42,5 @@ void WcMaxSuspendNativeListCornerForCell(UITableViewCell *cell);
 #ifdef __cplusplus
 }
 #endif
+
+NS_ASSUME_NONNULL_END

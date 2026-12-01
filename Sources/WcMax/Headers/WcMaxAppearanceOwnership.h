@@ -2,6 +2,8 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 
+NS_ASSUME_NONNULL_BEGIN
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -20,3 +22,5 @@ BOOL WcMaxThemeBoxPresent(void);
 #ifdef __cplusplus
 }
 #endif
+
+NS_ASSUME_NONNULL_END

@@ -3,6 +3,7 @@
 // UIColor（确认制写入），每次写入后清颜色缓存并刷新可见列表。
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
+#import "ICC.h"
 #import "WcMax/Hooks/WcMaxStyleColorCache.h"
 #import "WcMax/Controllers/WcMaxAsyncNotification.h"
 
@@ -25,7 +26,7 @@ __attribute__((visibility("default"))) NSString * const ICCLCInfoBgDarkKey = @"k
 __attribute__((visibility("default"))) void WcMaxInvalidateNativeListAppearance(void);
 
 BOOL ICCListCornerEnabledStatus(void) {
-    return [[NSUserDefaults alloc] initWithSuiteName:ICCLCSuite] boolForKey:ICCLCEnabledKey];
+    return [[[NSUserDefaults alloc] initWithSuiteName:ICCLCSuite] boolForKey:ICCLCEnabledKey];
 }
 
 static NSUserDefaults *ICCLCDefaults(void) {
