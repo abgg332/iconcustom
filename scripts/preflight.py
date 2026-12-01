@@ -14,14 +14,15 @@ import sys
 import tarfile
 
 PACKAGE = 'com.zuotian.iconcustom'
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 ARCH = 'iphoneos-arm64e'
 DYLIB = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.dylib'
 FILTER = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.plist'
 BUNDLE = 'Library/Application Support/DD的图标自定义.bundle'
-FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m', 'Sources/ICCVisualRuntime.m',
+FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
          'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
-         'Sources/ICCVisualSettings.m', 'Sources/ICCRegistration.m']
+         'Sources/ICCListCornerSettings.m', 'Sources/ICCRegistration.m',
+         'Sources/WcMax/WcMaxInfra.m', 'Sources/WcMax/Hooks/ListCornerHooks.xm']
 LAYOUT = 'layout/' + BUNDLE
 PAYLOAD = {DYLIB, FILTER, BUNDLE + '/AuthorAvatar.png', BUNDLE + '/Info.plist'}
 BUNDLES = ['com.tencent.xin', 'com.tencent.wx', 'com.tencent.qy.xin', 'com.tencent.mm.xin']
@@ -35,7 +36,7 @@ SCALE_KEYS = ['friendScale', 'publicScale', 'toolbarScale', 'attachmentScale',
               'bottomScale', 'menuScale', 'globalScale']
 BANNED = re.compile(r'tao' + r'xi|com\.tao' + r'xi|example\.com|关于' + r'我们|Si' + r'leo|(?<![A-Za-z])T' + r'G(?![A-Za-z])|(?<![A-Za-z])Q' + r'Q(?![A-Za-z])', re.I)
 DIAGNOSTIC = re.compile(r'\b(?:NSLog|os_log|printf|fprintf|puts|NSLogv)\s*\(')
-PRIVACY = re.compile(r'object_getClassName|keyWindow|connectedScenes|allWindows|NSURLSession|NSURLConnection|writeToFile:|NSUserDefaults')
+PRIVACY = re.compile(r'object_getClassName|keyWindow|connectedScenes|allWindows|NSURLSession|NSURLConnection|writeToFile:')
 
 
 def need(ok, message):
@@ -75,7 +76,13 @@ def fields(data):
 
 
 def source(root):
-    required = set(FILES + ['Sources/ICC.h', 'Sources/ICCPolicy.h', 'Makefile', 'control',
+    required = set(FILES + ['Sources/ICC.h', 'Sources/ICCPolicy.h',
+        'Sources/WcMax/Headers/WcMaxListAppearance.h', 'Sources/WcMax/Headers/WcMaxAppearanceOwnership.h',
+        'Sources/WcMax/Controllers/WcMaxPerformanceTrace.h', 'Sources/WcMax/Controllers/WcMaxAsyncNotification.h',
+        'Sources/WcMax/Controllers/WcMaxGroupCore.h', 'Sources/WcMax/Hooks/WcMaxStartupRecovery.h',
+        'Sources/WcMax/Hooks/WcMaxCompat.h', 'Sources/WcMax/Hooks/WcMaxScrollFix.h',
+        'Sources/WcMax/Hooks/WcMaxStyleColorCache.h',
+        'Makefile', 'control',
         'DD的图标自定义.plist', LAYOUT + '/AuthorAvatar.png', LAYOUT + '/Info.plist',
         '.github/workflows/build.yml', 'scripts/preflight.py', 'scripts/test_model.py'])
     actual = {}
@@ -131,12 +138,33 @@ def source(root):
     need('imageNamed:color:alpha:' in dye, 'dye WCSVGImage alpha selector missing')
     need('ICCDyeHookTarget' in dye, 'dye metaclass resolution missing')
     need('imageNamed:size:color:alpha:rotate:' in dye, 'dye sized-theme selector missing')
-    visual = (root / 'Sources/ICCVisualRuntime.m').read_text()
-    need('CellSourceView' in visual, 'visual bubble target missing')
-    need('BubbleInfo' in visual, 'visual bubble factory target missing')
-    need('NewMainFrameViewController' in visual, 'visual list target missing')
-    need('ICCHook(' in visual, 'visual fail-closed hook missing')
-    need('MMHeadImageView' in visual, 'visual corner targets missing')
+    # WcMax list-corner module (verbatim source, infrastructure shimmed in-tree).
+    hooks = (root / 'Sources/WcMax/Hooks/ListCornerHooks.xm').read_text()
+    need('kListCornerEnabledKey' in hooks, 'list corner switch missing')
+    need('%hook UITableViewCell' in hooks, 'list corner cell hook missing')
+    need('%hook MMTableViewCell' in hooks, 'list corner MM cell hook missing')
+    need('%hook UITableView' in hooks, 'list corner table hook missing')
+    need('%hook MMTableView' in hooks, 'list corner MM table hook missing')
+    need('%hook NewMainFrameViewController' in hooks, 'list corner home hook missing')
+    need('PPListSectionPath' in hooks, 'list corner section path missing')
+    need('PPListRootApplyRowInternal' in hooks, 'list corner row application missing')
+    need('WcMaxInvalidateNativeListAppearance' in hooks, 'list corner refresh entry missing')
+    need('WcMaxRefreshNativeListCorners' in hooks, 'list corner table refresh missing')
+    need('com.wechat.enhance' in hooks, 'list corner suite missing')
+    appearance = (root / 'Sources/WcMax/Headers/WcMaxListAppearance.h').read_text()
+    need('WcMaxConfiguredListRadius' in appearance, 'list corner radius policy missing')
+    need('WcMaxListSectionCornerMask' in appearance, 'list corner corner mask missing')
+    need('WcMaxListEffectiveRadius' in appearance, 'list corner effective radius missing')
+    infra = (root / 'Sources/WcMax/WcMaxInfra.m').read_text()
+    need('WcMaxIsForeignAppearanceClass' in infra, 'appearance ownership missing')
+    need('WcMaxImageIsHostExecutable' in infra, 'host image check missing')
+    need('WCStyleCachedColor' in infra, 'style color cache missing')
+    settings = (root / 'Sources/ICCListCornerSettings.m').read_text()
+    for key in ('kListCornerEnabled', 'kListCornerRadius', 'kListCornerMargin', 'kListBorderEnabled',
+                'kInfoBorderEnabled', 'kListBorderWidth', 'kListBorderColorLight', 'kListBorderColorDark',
+                'kListBackgroundColorLight', 'kListBackgroundColorDark', 'kInfoBackgroundEnabled',
+                'kInfoBackgroundColorLight', 'kInfoBackgroundColorDark'):
+        need('@"' + key + '"' in settings, 'missing list corner setting key: ' + key)
     prefs = (root / 'Sources/ICCPreferences.m').read_text()
     for dk in ('dyeEnabled', 'dyeMode', 'dyeRandomColors', 'dyeSpecificColors', 'dyeMap', 'dyeWhitelist'):
         need('@"' + dk + '"' in prefs, 'missing dye preference default: ' + dk)

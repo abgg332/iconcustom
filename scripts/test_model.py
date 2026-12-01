@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = (ROOT / 'Sources/ICCCoreRuntime.m').read_text()
 EXTRA = (ROOT / 'Sources/ICCExtraRuntime.m').read_text()
 DYE = (ROOT / 'Sources/ICCDyeRuntime.m').read_text()
-VISUAL = (ROOT / 'Sources/ICCVisualRuntime.m').read_text()
+HOOKS = (ROOT / 'Sources/WcMax/Hooks/ListCornerHooks.xm').read_text()
+INFRA = (ROOT / 'Sources/WcMax/WcMaxInfra.m').read_text()
+LISTS = (ROOT / 'Sources/ICCListCornerSettings.m').read_text()
 MAKE = (ROOT / 'Makefile').read_text()
 RUNTIME = (ROOT / 'Sources/ICCRuntime.m').read_text()
 PREFS = (ROOT / 'Sources/ICCPreferences.m').read_text()
@@ -65,9 +67,9 @@ class Model(unittest.TestCase):
         line = re.search(r'^DD的图标自定义_FILES\s*=\s*(.*)$', make, re.M).group(1)
         self.assertEqual(sorted(line.split()), sorted([
             'Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
-            'Sources/ICCVisualRuntime.m', 'Sources/ICCVisualSettings.m',
+            'Sources/WcMax/WcMaxInfra.m', 'Sources/WcMax/Hooks/ListCornerHooks.xm',
             'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
-            'Sources/ICCRegistration.m']))
+            'Sources/ICCListCornerSettings.m', 'Sources/ICCRegistration.m']))
 
     def test_scale_mapping_per_target(self):
         for key in ('friendScale', 'publicScale', 'toolbarScale', 'attachmentScale'):
@@ -138,7 +140,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(removed, SETTINGS)
 
     def test_single_registration_entry(self):
-        self.assertIn('@"DD的图标自定义", @"1.3.0", controllerName', REGISTRATION)
+        self.assertIn('@"DD的图标自定义", @"1.4.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
 
     def test_dye_runtime_fail_closed(self):
@@ -157,13 +159,22 @@ class Model(unittest.TestCase):
         self.assertIn('imageNamed:color:alpha:', DYE)
         self.assertIn('ICCDyeHookTarget', DYE)
         self.assertIn('imageNamed:size:color:alpha:rotate:', DYE)
-        self.assertIn('ICCVisualRuntime.m', MAKE)
-        self.assertIn('ICCVisualSettings.m', MAKE)
-        self.assertIn('@"气泡圆角"', SETTINGS)
+        self.assertIn('Sources/WcMax/Hooks/ListCornerHooks.xm', MAKE)
+        self.assertIn('Sources/WcMax/WcMaxInfra.m', MAKE)
         self.assertIn('@"列表圆角"', SETTINGS)
-        self.assertIn('@"圆角相关"', SETTINGS)
-        self.assertIn('CellSourceView', VISUAL)
-        self.assertIn('NewMainFrameViewController', VISUAL)
+        self.assertIn('ICCListCornerController', SETTINGS)
+        # WcMax list-corner module is present verbatim with its hooks and refresh path.
+        for token in ('%hook UITableViewCell', '%hook MMTableViewCell', '%hook UITableView',
+                      '%hook MMTableView', '%hook NewMainFrameViewController',
+                      'PPListSectionPath', 'PPListRootApplyRowInternal',
+                      'WcMaxInvalidateNativeListAppearance', 'kListCornerEnabledKey'):
+            self.assertIn(token, HOOKS)
+        self.assertIn('WcMaxIsForeignAppearanceClass', INFRA)
+        for key in ('kListCornerEnabled', 'kListCornerRadius', 'kListCornerMargin',
+                    'kListBorderEnabled', 'kInfoBorderEnabled', 'kListBorderWidth',
+                    'kListBackgroundColorLight', 'kInfoBackgroundEnabled'):
+            self.assertIn('@"' + key + '"', LISTS)
+        self.assertIn('WcMaxInvalidateNativeListAppearance', LISTS)
         self.assertNotIn('NSLog', DYE)
 
     def test_dye_ui_present(self):
@@ -186,7 +197,7 @@ class Model(unittest.TestCase):
     def test_predecessors_cannot_coexist(self):
         self.assertIn('Conflicts: com.zuotian.customiconsize, com.zuotian.iconsizeex', CONTROL)
         self.assertIn('Package: com.zuotian.iconcustom', CONTROL)
-        self.assertIn('Version: 1.3.0', CONTROL)
+        self.assertIn('Version: 1.4.0', CONTROL)
         self.assertIn('Name: DD的图标自定义', CONTROL)
 
     def test_legacy_values_are_imported_once(self):

@@ -670,11 +670,11 @@
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     NSInteger count = (NSInteger)[self keysForSection:section].count;
     if (section == 2) count += 1;
-    if (section == 4) return 3;
+    if (section == 4) return 1;
     return count > 0 ? count : 1;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"总开关", @"会话与列表", @"界面图标", @"SVG 图标染色", @"圆角美化（WcMax）", @"恢复默认"][section];
+    return @[@"总开关", @"会话与列表", @"界面图标", @"SVG 图标染色", @"列表圆角（WcMax）", @"恢复默认"][section];
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSDictionary *values = ICCPreferenceValues();
@@ -718,8 +718,9 @@
         [toggle addTarget:self action:@selector(enabledChanged:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle; cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if (indexPath.section == 4) {
-        cell.textLabel.text = @[@"气泡圆角", @"列表圆角", @"圆角相关"][(NSUInteger)indexPath.row];
-        cell.detailTextLabel.text = @"";
+        cell.textLabel.text = @"列表圆角";
+        cell.detailTextLabel.text = ICCListCornerEnabledStatus() ? @"已启用" : @"未启用";
+        cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == 3) {
         cell.textLabel.text = @"SVG 图标染色";
@@ -798,11 +799,7 @@
         return;
     }
     if (indexPath.section == 4) {
-        Class visual = NSClassFromString(@"ICCVisualController");
-        if (visual) {
-            UIViewController *vc = [[visual alloc] initWithStyle:indexPath.row];
-            [self.navigationController pushViewController:vc animated:YES];
-        }
+        [self.navigationController pushViewController:[ICCListCornerController new] animated:YES];
         return;
     }
     if (indexPath.section != 5) return;

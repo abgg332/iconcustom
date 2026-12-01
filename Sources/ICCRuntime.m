@@ -8,16 +8,11 @@ void ICCStartRuntime(void) {
     ICCStartCoreRuntime();
     ICCStartExtraRuntime();
     ICCStartDyeRuntime();
-    ICCStartVisualRuntime();
 }
 void ICCRefreshVisibleTargets(void) {
     if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ ICCRefreshVisibleTargets(); }); return; }
     ICCRefreshCoreVisibleTargets();
     ICCRefreshExtraVisibleTargets();
-    // Retry any visual hook whose target class loaded late, and re-apply corner
-    // radii to already-visible views after a setting change.
-    ICCStartVisualRuntime();
-    ICCRefreshVisualTargets();
 }
 NSDictionary<NSString *, id> *ICCRuntimeStatus(void) {
     ICCConfig c = ICCCurrentConfig();
@@ -25,7 +20,7 @@ NSDictionary<NSString *, id> *ICCRuntimeStatus(void) {
     NSDictionary *extra = ICCExtraRuntimeStatus() ?: @{};
     NSDictionary *dye = ICCDyeRuntimeStatus() ?: @{};
     return @{@"hostVersion": [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown",
-             @"pluginVersion": @"1.3.0",
+             @"pluginVersion": @"1.4.0",
              @"effectivePreferences": @{
                  @"enabled": @(c.enabled),
                  @"friendPercent": @((long)round(100 * fmax(0.5, fmin(1.25, c.friendScale)))),
@@ -35,7 +30,7 @@ NSDictionary<NSString *, id> *ICCRuntimeStatus(void) {
                  @"bottomPercent": @((long)round(100 * fmax(0.5, fmin(1.5, c.bottomScale)))),
                  @"menuPercent": @((long)round(100 * fmax(0.5, fmin(1.5, c.menuScale)))),
                  @"globalPercent": @((long)round(100 * fmax(0.5, fmin(1.5, c.globalScale))))},
-             @"core": core, @"extra": extra, @"dye": dye, @"visual": ICCVisualRuntimeStatus(),
+             @"core": core, @"extra": extra, @"dye": dye,
              @"coreEvidence": @"8.0.54 headers, runtime-guarded",
              @"extraEvidence": @"8.0.78 on-device view structure",
              @"deviceConfirmedVersion": @"8.0.78",

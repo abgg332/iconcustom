@@ -21,15 +21,8 @@ static NSDictionary<NSString *, id> *ICCValues;
 
 // Seven independent switches. 100% = WeChat default.
 // Avatars are capped at 125% (row height is fixed); every other icon at 150%.
-// Slugs for the nine general corner modules. Kept here (rather than only in the
-// settings UI) so preference reload knows these keys are legitimate; without a
-// default entry ICCReloadPreferences drops any saved value and switches flip back.
-static NSArray<NSString *> *ICCCornerSlugs(void) {
-    return @[@"avatar", @"album", @"search", @"slidemenu", @"moments",
-             @"emoticon", @"inputtool", @"chatnavbar", @"inputbox"];
-}
 static NSDictionary<NSString *, id> *ICCDefaults(void) {
-    NSMutableDictionary *defaults = [@{ @"enabled": @NO,
+    return @{ @"enabled": @NO,
               @"friendScale": @100, @"publicScale": @100,
               @"toolbarScale": @100, @"attachmentScale": @100,
               @"bottomScale": @100, @"menuScale": @100, @"globalScale": @100,
@@ -37,24 +30,7 @@ static NSDictionary<NSString *, id> *ICCDefaults(void) {
               ICCDyeEnabledKey: @NO, ICCDyeModeKey: @0,
               ICCDyeRandomColorsKey: @[@"", @"", @"", @"", @"", @"", @"", @""],
               ICCDyeSpecificColorsKey: @[@"", @"", @"", @"", @"", @"", @"", @""],
-              ICCDyeMapKey: @{}, ICCDyeWhitelistKey: @[],
-              ICCBubbleEnabledKey: @NO, ICCBubbleRadiusKey: @14,
-              ICCBubbleSenderLightKey: @"#95EC69FF", ICCBubbleSenderDarkKey: @"#4CAF50FF",
-              ICCBubbleReceiverLightKey: @"#FFFFFFFF", ICCBubbleReceiverDarkKey: @"#2C2C2CFF",
-              ICCBubbleKindsKey: @"",
-              ICCListEnabledKey: @NO, ICCListRadiusKey: @18, ICCListMarginKey: @9,
-              ICCListTopSpacingKey: @15, ICCListNormalSpacingKey: @15,
-              ICCListBgLightKey: @"#FFFFFFFF", ICCListBgDarkKey: @"#191919FF",
-              ICCListBorderEnabledKey: @NO, ICCListBorderWidthKey: @1,
-              ICCListBorderLightKey: @"#E5E5E5FF", ICCListBorderDarkKey: @"#333333FF" } mutableCopy];
-    for (NSString *slug in ICCCornerSlugs()) {
-        defaults[[ICCCornerEnabledPrefix stringByAppendingString:slug]] = @NO;
-        defaults[[ICCCornerRadiusPrefix stringByAppendingString:slug]] = @0;
-        defaults[[ICCCornerBorderPrefix stringByAppendingString:slug]] = @NO;
-        defaults[[ICCCornerBorderWidthPrefix stringByAppendingString:slug]] = @1;
-        defaults[[ICCCornerColorPrefix stringByAppendingString:slug]] = @"";
-    }
-    return [defaults copy];
+              ICCDyeMapKey: @{}, ICCDyeWhitelistKey: @[] };
 }
 static double ICCMaximum(NSString *key) {
     return ([key isEqualToString:@"friendScale"] || [key isEqualToString:@"publicScale"]) ? 125.0 : 150.0;
@@ -125,36 +101,6 @@ static NSArray *ICCSanitizeNameArray(id value) {
 }
 
 static id ICCSanitize(NSString *key, id value) {
-    if ([key hasPrefix:ICCCornerEnabledPrefix] || [key hasPrefix:ICCCornerBorderPrefix] ||
-        [key isEqualToString:ICCBubbleEnabledKey] || [key isEqualToString:ICCListEnabledKey] ||
-        [key isEqualToString:ICCListBorderEnabledKey]) {
-        if (![value isKindOfClass:NSNumber.class]) return nil;
-        return @([value boolValue]);
-    }
-    if ([key isEqualToString:ICCBubbleRadiusKey] || [key isEqualToString:ICCListRadiusKey] ||
-        [key isEqualToString:ICCListMarginKey] || [key isEqualToString:ICCListTopSpacingKey] ||
-        [key isEqualToString:ICCListNormalSpacingKey] || [key isEqualToString:ICCListBorderWidthKey] ||
-        [key hasPrefix:ICCCornerRadiusPrefix] || [key hasPrefix:ICCCornerBorderWidthPrefix]) {
-        if (![value isKindOfClass:NSNumber.class]) return nil;
-        double number = [value doubleValue];
-        if (number < 0 || number > 200) return nil;
-        return @(number);
-    }
-    if ([key hasPrefix:ICCCornerColorPrefix] || [key isEqualToString:ICCBubbleSenderLightKey] ||
-        [key isEqualToString:ICCBubbleSenderDarkKey] || [key isEqualToString:ICCBubbleReceiverLightKey] ||
-        [key isEqualToString:ICCBubbleReceiverDarkKey] || [key isEqualToString:ICCListBgLightKey] ||
-        [key isEqualToString:ICCListBgDarkKey] || [key isEqualToString:ICCListBorderLightKey] ||
-        [key isEqualToString:ICCListBorderDarkKey]) {
-        // An empty color means "no explicit color"; keep it so the "clear color"
-        // action can persist. Non-empty values must be valid hex.
-        if ([value isKindOfClass:NSString.class] && [((NSString *)value) isEqualToString:@""]) return @"";
-        return ICCDyeNormalizeHex(value) ?: nil;
-    }
-    if ([key isEqualToString:ICCBubbleKindsKey]) {
-        if (![value isKindOfClass:NSString.class]) return nil;
-        NSString *text = [(NSString *)value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        return text.length > 200 ? nil : text;
-    }
     if ([key isEqualToString:ICCDyeEnabledKey] || [key isEqualToString:ICCDyeModeKey]) {
         if (![value isKindOfClass:NSNumber.class]) return nil;
         long number = [value longValue];
