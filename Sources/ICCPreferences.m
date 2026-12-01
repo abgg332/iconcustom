@@ -21,8 +21,15 @@ static NSDictionary<NSString *, id> *ICCValues;
 
 // Seven independent switches. 100% = WeChat default.
 // Avatars are capped at 125% (row height is fixed); every other icon at 150%.
+// Slugs for the nine general corner modules. Kept here (rather than only in the
+// settings UI) so preference reload knows these keys are legitimate; without a
+// default entry ICCReloadPreferences drops any saved value and switches flip back.
+static NSArray<NSString *> *ICCCornerSlugs(void) {
+    return @[@"avatar", @"album", @"search", @"slidemenu", @"moments",
+             @"emoticon", @"inputtool", @"chatnavbar", @"inputbox"];
+}
 static NSDictionary<NSString *, id> *ICCDefaults(void) {
-    return @{ @"enabled": @NO,
+    NSMutableDictionary *defaults = [@{ @"enabled": @NO,
               @"friendScale": @100, @"publicScale": @100,
               @"toolbarScale": @100, @"attachmentScale": @100,
               @"bottomScale": @100, @"menuScale": @100, @"globalScale": @100,
@@ -39,7 +46,15 @@ static NSDictionary<NSString *, id> *ICCDefaults(void) {
               ICCListTopSpacingKey: @15, ICCListNormalSpacingKey: @15,
               ICCListBgLightKey: @"#FFFFFFFF", ICCListBgDarkKey: @"#191919FF",
               ICCListBorderEnabledKey: @NO, ICCListBorderWidthKey: @1,
-              ICCListBorderLightKey: @"#E5E5E5FF", ICCListBorderDarkKey: @"#333333FF" };
+              ICCListBorderLightKey: @"#E5E5E5FF", ICCListBorderDarkKey: @"#333333FF" } mutableCopy];
+    for (NSString *slug in ICCCornerSlugs()) {
+        defaults[[ICCCornerEnabledPrefix stringByAppendingString:slug]] = @NO;
+        defaults[[ICCCornerRadiusPrefix stringByAppendingString:slug]] = @0;
+        defaults[[ICCCornerBorderPrefix stringByAppendingString:slug]] = @NO;
+        defaults[[ICCCornerBorderWidthPrefix stringByAppendingString:slug]] = @1;
+        defaults[[ICCCornerColorPrefix stringByAppendingString:slug]] = @"";
+    }
+    return [defaults copy];
 }
 static double ICCMaximum(NSString *key) {
     return ([key isEqualToString:@"friendScale"] || [key isEqualToString:@"publicScale"]) ? 125.0 : 150.0;
@@ -130,6 +145,9 @@ static id ICCSanitize(NSString *key, id value) {
         [key isEqualToString:ICCBubbleReceiverDarkKey] || [key isEqualToString:ICCListBgLightKey] ||
         [key isEqualToString:ICCListBgDarkKey] || [key isEqualToString:ICCListBorderLightKey] ||
         [key isEqualToString:ICCListBorderDarkKey]) {
+        // An empty color means "no explicit color"; keep it so the "clear color"
+        // action can persist. Non-empty values must be valid hex.
+        if ([value isKindOfClass:NSString.class] && [((NSString *)value) isEqualToString:@""]) return @"";
         return ICCDyeNormalizeHex(value) ?: nil;
     }
     if ([key isEqualToString:ICCBubbleKindsKey]) {
@@ -167,8 +185,10 @@ static id ICCSanitize(NSString *key, id value) {
             if (!name || ![number isKindOfClass:NSNumber.class]) continue;
             double percent = [number doubleValue];
             if (!isfinite(percent)) continue;
-            clean[name] = @((long)round(fmax(50.0, fmin(150.0, percent))));
-            if (clean.count >= 200) break;
+            // The per-name whitelist is deliberately independent from the global
+            // sliders: each icon can be scaled on its own across a wide range.
+            clean[name] = @((long)round(fmax(10.0, fmin(500.0, percent))));
+            if (clean.count >= 500) break;
         }
         return [clean copy];
     }

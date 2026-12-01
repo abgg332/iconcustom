@@ -24,6 +24,10 @@ FOUNDATION_EXPORT NSString * ICCNormalizeIconName(NSString * _Nullable raw);
 FOUNDATION_EXPORT void ICCAssociateIconName(UIImage * _Nullable image, NSString * _Nullable raw);
 // Percent for a normalized name, or 0 if absent (not whitelisted).
 FOUNDATION_EXPORT NSInteger ICCNameRulePercent(NSString *normalizedName);
+// Per-image whitelist scale. If the whitelist is empty, returns fallback
+// unchanged. Otherwise a named hit returns its own percent/100 (independent of
+// global sliders); a named miss returns 1.0 (leave that icon untouched).
+FOUNDATION_EXPORT CGFloat ICCWhitelistedScaleForImage(UIImage * _Nullable image, CGFloat fallback);
 FOUNDATION_EXPORT ICCConfig ICCCurrentConfig(void);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCPreferenceValues(void);
 FOUNDATION_EXPORT BOOL ICCSavePreference(NSString *key, id value);
@@ -70,6 +74,7 @@ FOUNDATION_EXPORT NSString *const ICCCornerBorderPrefix;
 FOUNDATION_EXPORT NSString *const ICCCornerBorderWidthPrefix;
 FOUNDATION_EXPORT NSString *const ICCCornerColorPrefix;
 FOUNDATION_EXPORT void ICCStartVisualRuntime(void);
+FOUNDATION_EXPORT void ICCRefreshVisualTargets(void);
 FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCVisualRuntimeStatus(void);
 
 // Two self-contained runtime modules. Each owns its hooks, weak owner table and

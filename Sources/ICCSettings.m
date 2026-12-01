@@ -110,7 +110,7 @@
 }
 - (void)promptRule:(NSString *)initialName percent:(NSInteger)percent {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:initialName ? @"编辑图标" : @"添加图标"
-        message:@"输入图标资源名与大小百分比（50–150）" preferredStyle:UIAlertControllerStyleAlert];
+        message:@"输入图标资源名与大小百分比（10–500，可独立控制，不受其他开关限制）" preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = @"图标名称，如 icons_filled_more2";
         field.text = initialName ?: @"";
@@ -118,7 +118,7 @@
         field.autocorrectionType = UITextAutocorrectionTypeNo;
     }];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"百分比 50–150";
+        field.placeholder = @"百分比 10–500";
         field.keyboardType = UIKeyboardTypeNumberPad;
         field.text = [NSString stringWithFormat:@"%ld", (long)percent];
     }];
@@ -127,7 +127,7 @@
     [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSString *name = ICCNormalizeIconName(alert.textFields[0].text);
         NSInteger value = alert.textFields[1].text.integerValue;
-        if (!name || value < 50 || value > 150) { [weakSelf showInvalidName]; return; }
+        if (!name || value < 10 || value > 500) { [weakSelf showInvalidName]; return; }
         NSMutableDictionary *rules = [ICCPreferenceValues()[ICCNameRulesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
         if (initialName && ![initialName isEqualToString:name]) [rules removeObjectForKey:initialName];
         rules[name] = @(value);
@@ -138,7 +138,7 @@
 }
 - (void)showInvalidName {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"输入无效"
-        message:@"图标名可含字母、数字、下划线与连字符，且至少一个字母或数字；大小需为 50–150。" preferredStyle:UIAlertControllerStyleAlert];
+        message:@"图标名可含字母、数字、下划线与连字符，且至少一个字母或数字；大小需为 10–500，可独立控制。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }

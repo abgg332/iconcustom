@@ -212,6 +212,10 @@ static void ICCVisual(UIView *owner, UIView *leaf, CGFloat scale, ICCTarget targ
     if ([leaf isKindOfClass:UIImageView.class]) {
         ICCCount(target, &ICCDiagnostics[target].imageFound);
         if (!((UIImageView *)leaf).image) { ICCRecord(target, ICCImageMissing); return; }
+        // Per-icon whitelist takes precedence over this surface's slider. Only
+        // applies when at least one name rule exists; with an empty list the
+        // resolver returns the incoming scale unchanged.
+        scale = ICCWhitelistedScaleForImage(((UIImageView *)leaf).image, scale);
     }
     if (![leaf isDescendantOfView:owner] || !leaf.window) { ICCRecord(target, ICCImageDetached); return; }
     CGSize size = leaf.bounds.size;

@@ -35,8 +35,25 @@ NSString *const ICCCornerBorderPrefix = @"cornerBorder_";
 NSString *const ICCCornerBorderWidthPrefix = @"cornerBorderWidth_";
 NSString *const ICCCornerColorPrefix = @"cornerColor_";
 
-static char ICCVisualAppliedKey;
+static char ICCVisualAppliedKey;   // holds the last-applied signature string
+static char ICCVisualSlugKey;      // holds the module slug
+static char ICCVisualOriginalKey;  // holds original layer state for restore
+static NSHashTable<UIView *> *ICCVisualViews;
 static NSMutableDictionary<NSString *, NSNumber *> *ICCHookStats;
+
+// Default radii, mirrors the per-module values used by the layout hooks.
+static CGFloat ICCDefaultRadius(NSString *slug) {
+    if ([slug isEqualToString:@"avatar"]) return 0;
+    if ([slug isEqualToString:@"album"]) return 16;
+    if ([slug isEqualToString:@"search"]) return 12;
+    if ([slug isEqualToString:@"slidemenu"]) return 14;
+    if ([slug isEqualToString:@"moments"]) return 12;
+    if ([slug isEqualToString:@"emoticon"]) return 10;
+    if ([slug isEqualToString:@"inputtool"]) return 12;
+    if ([slug isEqualToString:@"chatnavbar"]) return 12;
+    if ([slug isEqualToString:@"inputbox"]) return 10;
+    return 0;
+}
 
 static void ICCBump(NSString *name, BOOL ok) {
     if (!ICCHookStats) ICCHookStats = [NSMutableDictionary dictionary];
@@ -65,22 +82,66 @@ static UIColor *ICCHexColor(id value, UIColor *fallback) {
                            alpha:alpha / 255.0];
 }
 
-// Apply corner/border to a view. A marker prevents recursive re-application.
+// Restore the layer state captured before we first touched this view.
+static void ICCRestoreCorner(UIView *view) {
+    NSDictionary *original = objc_getAssociatedObject(view, &ICCVisualOriginalKey);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if ([original isKindOfClass:NSDictionary.class]) {
+        view.layer.cornerRadius = [original[@"radius"] floatValue];
+        view.layer.masksToBounds = [original[@"masks"] boolValue];
+        view.layer.borderWidth = [original[@"borderWidth"] floatValue];
+        id bc = original[@"borderColor"];
+        view.layer.borderColor = [bc isKindOfClass:UIColor.class] ? ((UIColor *)bc).CGColor : NULL;
+        if (@available(iOS 13.0, *)) view.layer.cornerCurve = (CACornerCurve)[original[@"curve"] integerValue];
+    } else {
+        view.layer.cornerRadius = 0;
+        view.layer.masksToBounds = NO;
+        view.layer.borderWidth = 0;
+        view.layer.borderColor = NULL;
+    }
+    [CATransaction commit];
+}
+
+// Apply corner/border to a view. Tracks the last applied configuration so a
+// setting change (radius/border/color/enable) takes effect immediately on the
+// next layout pass, and disabling restores the original layer values.
 static void ICCApplyCorner(UIView *view, NSString *slug, CGFloat defaultRadius) {
     if (!view || !view.layer) return;
+    // Capture slug + original layer state once, so we can restore on disable.
+    if (!objc_getAssociatedObject(view, &ICCVisualSlugKey)) {
+        objc_setAssociatedObject(view, &ICCVisualSlugKey, slug, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        NSDictionary *original = @{ @"radius": @(view.layer.cornerRadius),
+            @"masks": @(view.layer.masksToBounds),
+            @"borderWidth": @(view.layer.borderWidth),
+            @"borderColor": view.layer.borderColor ? (id)[UIColor colorWithCGColor:view.layer.borderColor] : (id)[NSNull null],
+            @"curve": @(view.layer.cornerCurve) };
+        objc_setAssociatedObject(view, &ICCVisualOriginalKey, original, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!ICCVisualViews) ICCVisualViews = [NSHashTable weakObjectsHashTable];
+        [ICCVisualViews addObject:view];
+    }
     NSDictionary *v = ICCPreferenceValues();
     NSString *enableKey = [ICCCornerEnabledPrefix stringByAppendingString:slug];
-    if (![v[enableKey] boolValue]) return;
-    if ([objc_getAssociatedObject(view, &ICCVisualAppliedKey) boolValue]) return;
-    objc_setAssociatedObject(view, &ICCVisualAppliedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSString *signature = [NSString stringWithFormat:@"%@|%@|%@|%@|%@",
+        v[enableKey] ?: @"0", v[[ICCCornerRadiusPrefix stringByAppendingString:slug]] ?: @"",
+        v[[ICCCornerBorderPrefix stringByAppendingString:slug]] ?: @"0",
+        v[[ICCCornerBorderWidthPrefix stringByAppendingString:slug]] ?: @"",
+        v[[ICCCornerColorPrefix stringByAppendingString:slug]] ?: @""];
+    if ([signature isEqualToString:objc_getAssociatedObject(view, &ICCVisualAppliedKey)]) return;
+    objc_setAssociatedObject(view, &ICCVisualAppliedKey, signature, OBJC_ASSOCIATION_COPY_NONATOMIC);
+
+    if (![v[enableKey] boolValue]) {
+        ICCRestoreCorner(view);
+        return;
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
     CGFloat radius = [v[[ICCCornerRadiusPrefix stringByAppendingString:slug]] floatValue];
     if (radius <= 0) radius = defaultRadius;
     if (radius <= 0) radius = MIN(view.bounds.size.width, view.bounds.size.height) / 2.0;
     BOOL border = [v[[ICCCornerBorderPrefix stringByAppendingString:slug]] boolValue];
     CGFloat width = [v[[ICCCornerBorderWidthPrefix stringByAppendingString:slug]] floatValue];
     UIColor *color = ICCHexColor(v[[ICCCornerColorPrefix stringByAppendingString:slug]], nil);
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
     view.layer.cornerRadius = radius;
     view.layer.cornerCurve = kCACornerCurveContinuous;
     view.layer.masksToBounds = YES;
@@ -91,7 +152,9 @@ static void ICCApplyCorner(UIView *view, NSString *slug, CGFloat defaultRadius) 
 
 // ---------------- fail-closed hook installer ----------------
 static BOOL ICCHook(id cls, BOOL meta, SEL sel, IMP hook, IMP *old, NSUInteger args, char returnCode, const char *argCodes) {
-    if (*old) return YES;
+    // Already installed on an earlier pass: idempotent, but report NO so the
+    // caller does not double-count the diagnostic bump.
+    if (*old) return NO;
     Class target = meta ? object_getClass(cls) : cls;
     if (!target) return NO;
     Method m = class_getInstanceMethod(target, sel);
@@ -294,7 +357,11 @@ ICCVISUAL_LAYOUT_HOOK(ICCNavBar2Layout, @"MMNewMsgContentNavBar", @"chatnavbar",
 // ---------------- install ----------------
 static BOOL ICCVisualInstalled;
 void ICCStartVisualRuntime(void) {
-    if (ICCVisualInstalled) return;
+    // Do NOT gate on ICCVisualInstalled. WeChat lazily registers many of these
+    // classes only when a given screen is first opened; the very first call
+    // (right after injection) sees none of them. Every later pass retries only
+    // the hooks whose IMP slot is still empty, so a class loaded on demand gets
+    // hooked as soon as it exists. ICCHook is idempotent once *old is set.
     ICCVisualInstalled = YES;
 
     Class cellSource = objc_getClass("CellSourceView");
@@ -336,6 +403,18 @@ void ICCStartVisualRuntime(void) {
     ICCINSTALL_LAYOUT(ICCNavBarLayout, "MMMsgContentNavBar", "layoutSubviews")
     ICCINSTALL_LAYOUT(ICCNavBar2Layout, "MMNewMsgContentNavBar", "layoutSubviews")
 #undef ICCINSTALL_LAYOUT
+}
+
+// Re-apply corners to all views we have touched, after preferences change.
+void ICCRefreshVisualTargets(void) {
+    if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ ICCRefreshVisualTargets(); }); return; }
+    for (UIView *view in ICCVisualViews.allObjects) {
+        NSString *slug = objc_getAssociatedObject(view, &ICCVisualSlugKey);
+        if (!slug) continue;
+        // Drop the signature so ICCApplyCorner recomputes from current prefs.
+        objc_setAssociatedObject(view, &ICCVisualAppliedKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        ICCApplyCorner(view, slug, ICCDefaultRadius(slug));
+    }
 }
 
 NSDictionary<NSString *, id> *ICCVisualRuntimeStatus(void) {

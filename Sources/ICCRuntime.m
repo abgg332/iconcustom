@@ -14,6 +14,10 @@ void ICCRefreshVisibleTargets(void) {
     if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ ICCRefreshVisibleTargets(); }); return; }
     ICCRefreshCoreVisibleTargets();
     ICCRefreshExtraVisibleTargets();
+    // Retry any visual hook whose target class loaded late, and re-apply corner
+    // radii to already-visible views after a setting change.
+    ICCStartVisualRuntime();
+    ICCRefreshVisualTargets();
 }
 NSDictionary<NSString *, id> *ICCRuntimeStatus(void) {
     ICCConfig c = ICCCurrentConfig();

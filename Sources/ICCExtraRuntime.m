@@ -266,23 +266,34 @@ static void ICCInstallNameCapture(void) {
     }
 }
 
+// Shared resolver used by both runtime modules. Whitelist empty -> fallback;
+// named hit -> its own percent/100 (independent of global sliders, NOT clamped
+// by ICCBound); named miss -> 1.0 (leave icon untouched). Fail-closed on name.
+CGFloat ICCWhitelistedScaleForImage(UIImage *image, CGFloat fallback) {
+    NSDictionary *rules = ICCPreferenceValues()[ICCNameRulesKey];
+    if (![rules isKindOfClass:NSDictionary.class] || rules.count == 0) return fallback;
+    NSString *name = image ? objc_getAssociatedObject(image, &ICCImageNameKey) : nil;
+    NSInteger listed = name ? ICCNameRulePercent(name) : 0;
+    if (listed > 0) {
+        CGFloat scale = listed / 100.0;
+        if (!isfinite(scale) || scale <= 0) return fallback;
+        return scale;
+    }
+    return 1.0;
+}
+
 // Icon-name list overrides the per-target slider using the loaded asset name.
-// Whitelist: empty -> sliders unchanged; listed -> its percent;
-// non-empty but unlisted -> unchanged (no scale). Fail-closed on name lookup.
 static CGFloat ICCWhitelistScaleForLeaf(UIView *leaf, CGFloat fallback, ICCTarget target, BOOL *usedList) {
     if (usedList) *usedList = NO;
     NSDictionary *rules = ICCPreferenceValues()[ICCNameRulesKey];
     if (![rules isKindOfClass:NSDictionary.class] || rules.count == 0) return fallback;
-    NSString *name = nil;
-    if ([leaf isKindOfClass:UIImageView.class]) {
-        UIImage *image = ((UIImageView *)leaf).image;
-        name = objc_getAssociatedObject(image, &ICCImageNameKey);
-    }
+    UIImage *image = [leaf isKindOfClass:UIImageView.class] ? ((UIImageView *)leaf).image : nil;
+    NSString *name = image ? objc_getAssociatedObject(image, &ICCImageNameKey) : nil;
     NSInteger listed = name ? ICCNameRulePercent(name) : 0;
     if (listed > 0) {
         if (usedList) *usedList = YES;
         ICCCount(target, &ICCDiagnostics[target].listApplied);
-        return ICCBound(listed / 100.0);
+        return ICCWhitelistedScaleForImage(image, fallback);
     }
     ICCCount(target, &ICCDiagnostics[target].listSuppressed);
     return 1.0;
