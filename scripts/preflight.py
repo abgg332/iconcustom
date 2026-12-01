@@ -14,14 +14,15 @@ import sys
 import tarfile
 
 PACKAGE = 'com.zuotian.iconcustom'
-VERSION = '1.4.0'
+VERSION = '1.5.0'
 ARCH = 'iphoneos-arm64e'
 DYLIB = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.dylib'
 FILTER = 'Library/MobileSubstrate/DynamicLibraries/DD的图标自定义.plist'
 BUNDLE = 'Library/Application Support/DD的图标自定义.bundle'
 FILES = ['Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
          'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
-         'Sources/ICCListCornerSettings.m', 'Sources/ICCRegistration.m',
+         'Sources/ICCListCornerSettings.m', 'Sources/ICCRoundRuntime.m', 'Sources/ICCRoundSettings.m',
+         'Sources/ICCRegistration.m',
          'Sources/WcMax/WcMaxInfra.m', 'Sources/WcMax/Hooks/ListCornerHooks.xm']
 LAYOUT = 'layout/' + BUNDLE
 PAYLOAD = {DYLIB, FILTER, BUNDLE + '/AuthorAvatar.png', BUNDLE + '/Info.plist'}
@@ -165,7 +166,21 @@ def source(root):
                 'kListBackgroundColorLight', 'kListBackgroundColorDark', 'kInfoBackgroundEnabled',
                 'kInfoBackgroundColorLight', 'kInfoBackgroundColorDark'):
         need('@"' + key + '"' in settings, 'missing list corner setting key: ' + key)
+    # Interface corners (WCRefine feature-list rebuild).
+    round_rt = (root / 'Sources/ICCRoundRuntime.m').read_text()
+    need('ICCRoundSpecs' in round_rt, 'round spec table missing')
+    need('ICCHookClass' in round_rt and 'MSHookMessageEx' in round_rt, 'round fail-closed hook missing')
+    need('ICCRestoreLayer' in round_rt, 'round restore-on-disable missing')
+    need('ICCRefreshRoundTargets' in round_rt, 'round refresh entry missing')
+    for cls in ('MMInputToolView', 'MMMsgContentNavBar', 'MMMenuContentView', 'WCSearchBar',
+                'MMGrowTextView', 'CommonMessageCellView', 'ImageMessageCellView', 'EmoticonBoardView',
+                'MMHeadImageView', 'WCTimeLineCellView'):
+        need('"' + cls + '"' in round_rt, 'round missing WeChat hook target: ' + cls)
+    round_ui = (root / 'Sources/ICCRoundSettings.m').read_text()
+    need('ICCRoundSpecs(NULL)' in round_ui, 'round settings not spec-driven')
+    need('ICCRoundMasterKey' in round_ui, 'round master switch missing in settings')
     prefs = (root / 'Sources/ICCPreferences.m').read_text()
+    need('ICCRoundMasterKey' in prefs, 'round keys not registered in defaults')
     for dk in ('dyeEnabled', 'dyeMode', 'dyeRandomColors', 'dyeSpecificColors', 'dyeMap', 'dyeWhitelist'):
         need('@"' + dk + '"' in prefs, 'missing dye preference default: ' + dk)
     for key in SCALE_KEYS:

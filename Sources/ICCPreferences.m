@@ -22,7 +22,7 @@ static NSDictionary<NSString *, id> *ICCValues;
 // Seven independent switches. 100% = WeChat default.
 // Avatars are capped at 125% (row height is fixed); every other icon at 150%.
 static NSDictionary<NSString *, id> *ICCDefaults(void) {
-    return @{ @"enabled": @NO,
+    NSMutableDictionary *d = [@{ @"enabled": @NO,
               @"friendScale": @100, @"publicScale": @100,
               @"toolbarScale": @100, @"attachmentScale": @100,
               @"bottomScale": @100, @"menuScale": @100, @"globalScale": @100,
@@ -30,7 +30,22 @@ static NSDictionary<NSString *, id> *ICCDefaults(void) {
               ICCDyeEnabledKey: @NO, ICCDyeModeKey: @0,
               ICCDyeRandomColorsKey: @[@"", @"", @"", @"", @"", @"", @"", @""],
               ICCDyeSpecificColorsKey: @[@"", @"", @"", @"", @"", @"", @"", @""],
-              ICCDyeMapKey: @{}, ICCDyeWhitelistKey: @[] };
+              ICCDyeMapKey: @{}, ICCDyeWhitelistKey: @[],
+              ICCRoundMasterKey: @NO,
+              ICCRoundGlobalEnabledKey: @NO, ICCRoundGlobalRadiusKey: @12 } mutableCopy];
+    // 为每个界面圆角元素注册默认键；缺省值必须存在，否则 reload 会丢弃用户保存值。
+    NSUInteger count = 0;
+    const ICCRoundSpec *specs = ICCRoundSpecs(&count);
+    for (NSUInteger i = 0; i < count; ++i) {
+        NSString *prefix = [NSString stringWithUTF8String:specs[i].key];
+        d[ICCRoundKey(prefix, @"Enabled")] = @NO;
+        d[ICCRoundKey(prefix, @"Radius")] = @((long)specs[i].defaultRadius);
+        d[ICCRoundKey(prefix, @"BorderEnabled")] = @NO;
+        d[ICCRoundKey(prefix, @"BorderSize")] = @1;
+        d[ICCRoundKey(prefix, @"ColorLight")] = @"";
+        d[ICCRoundKey(prefix, @"ColorDark")] = @"";
+    }
+    return [d copy];
 }
 static double ICCMaximum(NSString *key) {
     return ([key isEqualToString:@"friendScale"] || [key isEqualToString:@"publicScale"]) ? 125.0 : 150.0;
@@ -101,6 +116,24 @@ static NSArray *ICCSanitizeNameArray(id value) {
 }
 
 static id ICCSanitize(NSString *key, id value) {
+    // 界面圆角键：布尔开关、半径/边框宽度（0–60）、颜色 HEX（含空串）。
+    if ([key hasPrefix:@"rc_"]) {
+        if ([key hasSuffix:@"Enabled"] || [key isEqualToString:ICCRoundMasterKey]) {
+            if (![value isKindOfClass:NSNumber.class]) return nil;
+            return @([value boolValue]);
+        }
+        if ([key hasSuffix:@"Radius"] || [key hasSuffix:@"BorderSize"]) {
+            if (![value isKindOfClass:NSNumber.class]) return nil;
+            double number = [value doubleValue];
+            if (!isfinite(number) || number < 0 || number > 60) return nil;
+            return @((long)round(number));
+        }
+        if ([key hasSuffix:@"ColorLight"] || [key hasSuffix:@"ColorDark"]) {
+            if ([value isKindOfClass:NSString.class] && [((NSString *)value) length] == 0) return @"";
+            return ICCDyeNormalizeHex(value) ?: nil;
+        }
+        return nil;
+    }
     if ([key isEqualToString:ICCDyeEnabledKey] || [key isEqualToString:ICCDyeModeKey]) {
         if (![value isKindOfClass:NSNumber.class]) return nil;
         long number = [value longValue];

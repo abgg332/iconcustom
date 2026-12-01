@@ -48,7 +48,7 @@ static BOOL ICCRegister(void) {
     }
     @try {
         ((void (*)(id, SEL, id, id, id))objc_msgSend)(manager, registration,
-            @"DD的图标自定义", @"1.4.0", controllerName);
+            @"DD的图标自定义", @"1.5.0", controllerName);
         ICCRegisteredManager = manager;
         ICCRegistered = YES;
         return YES;

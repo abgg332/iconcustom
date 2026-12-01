@@ -53,6 +53,27 @@ FOUNDATION_EXPORT NSBundle * _Nullable ICCResourceBundle(void);
 // 供主设置页显示当前启用状态，不引入 suite 读取细节。
 FOUNDATION_EXPORT BOOL ICCListCornerEnabledStatus(void);
 
+// ===== 界面圆角（按 WCRefine 功能清单重建） =====
+// 每个元素对应一个微信真实 view 类；设置页与运行时共用此表，保证一一对应。
+typedef struct {
+    const char *key;                // 配置前缀，如 "toolbarCorner"
+    const char *label;              // 中文显示名
+    const char *cls;                // 微信真实类名
+    BOOL hasBorder;                 // 是否提供边框色/宽度配置
+    CGFloat defaultRadius;          // 默认圆角半径
+} ICCRoundSpec;
+FOUNDATION_EXPORT const ICCRoundSpec *ICCRoundSpecs(NSUInteger * _Nullable count);
+FOUNDATION_EXPORT NSString *const ICCRoundMasterKey;       // 界面圆角总开关
+FOUNDATION_EXPORT NSString *const ICCRoundGlobalEnabledKey;// 全局统一圆角开关
+FOUNDATION_EXPORT NSString *const ICCRoundGlobalRadiusKey; // 全局统一圆角半径
+// 生成某个元素的偏好键：prefix + suffix（Enabled/Radius/BorderEnabled/BorderSize/ColorLight/ColorDark）
+FOUNDATION_EXPORT NSString * ICCRoundKey(NSString *prefix, NSString *suffix);
+FOUNDATION_EXPORT void ICCStartRoundRuntime(void);
+FOUNDATION_EXPORT void ICCRefreshRoundTargets(void);
+FOUNDATION_EXPORT NSDictionary<NSString *, id> *ICCRoundRuntimeStatus(void);
+@interface ICCRoundController : UITableViewController
+@end
+
 // Two self-contained runtime modules. Each owns its hooks, weak owner table and
 // per-process counters; neither shares state with the other.
 FOUNDATION_EXPORT void ICCStartCoreRuntime(void);

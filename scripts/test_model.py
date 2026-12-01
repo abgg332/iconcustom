@@ -14,6 +14,8 @@ DYE = (ROOT / 'Sources/ICCDyeRuntime.m').read_text()
 HOOKS = (ROOT / 'Sources/WcMax/Hooks/ListCornerHooks.xm').read_text()
 INFRA = (ROOT / 'Sources/WcMax/WcMaxInfra.m').read_text()
 LISTS = (ROOT / 'Sources/ICCListCornerSettings.m').read_text()
+ROUND = (ROOT / 'Sources/ICCRoundRuntime.m').read_text()
+ROUNDS = (ROOT / 'Sources/ICCRoundSettings.m').read_text()
 MAKE = (ROOT / 'Makefile').read_text()
 RUNTIME = (ROOT / 'Sources/ICCRuntime.m').read_text()
 PREFS = (ROOT / 'Sources/ICCPreferences.m').read_text()
@@ -69,7 +71,8 @@ class Model(unittest.TestCase):
             'Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
             'Sources/WcMax/WcMaxInfra.m', 'Sources/WcMax/Hooks/ListCornerHooks.xm',
             'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
-            'Sources/ICCListCornerSettings.m', 'Sources/ICCRegistration.m']))
+            'Sources/ICCListCornerSettings.m', 'Sources/ICCRoundRuntime.m', 'Sources/ICCRoundSettings.m',
+            'Sources/ICCRegistration.m']))
 
     def test_scale_mapping_per_target(self):
         for key in ('friendScale', 'publicScale', 'toolbarScale', 'attachmentScale'):
@@ -122,7 +125,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(forbidden, combined)
 
     def test_ui_has_seven_sliders_and_master(self):
-        self.assertIn('return 6;', SETTINGS)
+        self.assertIn('return 7;', SETTINGS)
         self.assertIn('@[@"friendScale", @"publicScale", @"toolbarScale", @"attachmentScale"]', SETTINGS)
         self.assertIn('@[@"bottomScale", @"menuScale", @"globalScale"]', SETTINGS)
         for title in ('好友头像', '公众号头像', '聊天输入栏图标', '＋面板功能图标',
@@ -140,7 +143,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(removed, SETTINGS)
 
     def test_single_registration_entry(self):
-        self.assertIn('@"DD的图标自定义", @"1.4.0", controllerName', REGISTRATION)
+        self.assertIn('@"DD的图标自定义", @"1.5.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
 
     def test_dye_runtime_fail_closed(self):
@@ -197,7 +200,7 @@ class Model(unittest.TestCase):
     def test_predecessors_cannot_coexist(self):
         self.assertIn('Conflicts: com.zuotian.customiconsize, com.zuotian.iconsizeex', CONTROL)
         self.assertIn('Package: com.zuotian.iconcustom', CONTROL)
-        self.assertIn('Version: 1.4.0', CONTROL)
+        self.assertIn('Version: 1.5.0', CONTROL)
         self.assertIn('Name: DD的图标自定义', CONTROL)
 
     def test_legacy_values_are_imported_once(self):
@@ -213,6 +216,24 @@ class Model(unittest.TestCase):
             self.assertNotIn('ZTIS', text)
             self.assertNotIn('ISERuntime', text)
             self.assertNotIn('ISEPreferences', text)
+
+    def test_interface_corners_complete(self):
+        # 16 WeChat classes from the WCRefine feature list must be hooked.
+        for cls in ('MMInputToolView', 'MMMsgContentNavBar', 'MMMenuContentView', 'WCSearchBar',
+                    'MMGrowTextView', 'CommonMessageCellView', 'ImageMessageCellView', 'ChatTimeCellView',
+                    'EmoticonBoardView', 'MMFinderPivotLiveViewController', 'MMInputMsgReferView',
+                    'MMMsgCommonTipsView', 'WCTimeLineCellView', 'MMHeadImageView',
+                    'MMPageSheetProviderView', 'MMMultiMenuTableViewCell'):
+            self.assertIn('"' + cls + '"', ROUND)
+        self.assertIn('ICCRoundSpecs', ROUND)
+        self.assertIn('ICCRestoreLayer', ROUND)
+        self.assertIn('ICCRefreshRoundTargets', ROUND)
+        self.assertIn('ICCHookClass', ROUND)
+        self.assertIn('ICCRoundMasterKey', PREFS)
+        self.assertIn('ICCRoundSpecs(NULL)', ROUNDS)
+        self.assertIn('ICCRoundRuntimeStatus', RUNTIME)
+        self.assertIn('ICCStartRoundRuntime', RUNTIME)
+        self.assertIn('ICCRefreshRoundTargets', RUNTIME)
 
     def test_policy_header_compiles_and_passes(self):
         compiler = shutil.which('cc') or shutil.which('clang') or shutil.which('gcc')

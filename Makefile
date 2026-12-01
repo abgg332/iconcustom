@@ -5,7 +5,7 @@ INSTALL_TARGET_PROCESSES = WeChat
 
 include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = DD的图标自定义
-DD的图标自定义_FILES = Sources/ICCCoreRuntime.m Sources/ICCExtraRuntime.m Sources/ICCDyeRuntime.m Sources/ICCRuntime.m Sources/ICCPreferences.m Sources/ICCSettings.m Sources/ICCListCornerSettings.m Sources/ICCRegistration.m Sources/WcMax/WcMaxInfra.m Sources/WcMax/Hooks/ListCornerHooks.xm
+DD的图标自定义_FILES = Sources/ICCCoreRuntime.m Sources/ICCExtraRuntime.m Sources/ICCDyeRuntime.m Sources/ICCRuntime.m Sources/ICCPreferences.m Sources/ICCSettings.m Sources/ICCListCornerSettings.m Sources/ICCRoundRuntime.m Sources/ICCRoundSettings.m Sources/ICCRegistration.m Sources/WcMax/WcMaxInfra.m Sources/WcMax/Hooks/ListCornerHooks.xm
 DD的图标自定义_CFLAGS = -fobjc-arc -Wall -Wextra -Werror
 DD的图标自定义_FRAMEWORKS = UIKit Foundation QuartzCore
 DD的图标自定义_LIBRARIES = substrate
