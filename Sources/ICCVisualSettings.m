@@ -3,7 +3,7 @@
 #import <objc/runtime.h>
 
 @interface ICCVisualController : UITableViewController
-@property(nonatomic) NSInteger style; // 0 bubble, 1 list, 2 corners
+@property(nonatomic) NSInteger visualStyle; // 0 bubble, 1 list, 2 corners
 @end
 
 static NSArray<NSArray<NSString *> *> *ICCCornerModules(void) {
@@ -23,8 +23,8 @@ static NSArray<NSArray<NSString *> *> *ICCCornerModules(void) {
 static char ICCVisualKeySlot;
 
 @implementation ICCVisualController
-- (instancetype)initWithStyle:(NSInteger)style {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) _style = style;
+- (instancetype)initWithStyle:(UITableViewStyle)style {
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) _visualStyle = (NSInteger)style;
     return self;
 }
 - (void)viewWillAppear:(BOOL)animated {
@@ -33,31 +33,31 @@ static char ICCVisualKeySlot;
     [self.tableView reloadData];
 }
 - (NSString *)title {
-    if (_style == 0) return @"气泡圆角";
-    if (_style == 1) return @"列表圆角";
+    if (_visualStyle == 0) return @"气泡圆角";
+    if (_visualStyle == 1) return @"列表圆角";
     return @"圆角相关";
 }
 - (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView {
-    return _style == 2 ? (NSInteger)ICCCornerModules().count : (_style == 0 ? 4 : 3);
+    return _visualStyle == 2 ? (NSInteger)ICCCornerModules().count : (_visualStyle == 0 ? 4 : 3);
 }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (_style == 0) return @[@2, @2, @2, @2][(NSUInteger)section].integerValue;
-    if (_style == 1) return @[@4, @4, @4][(NSUInteger)section].integerValue;
+    if (_visualStyle == 0) return ((NSNumber *)@[@2, @2, @2, @2][(NSUInteger)section]).integerValue;
+    if (_visualStyle == 1) return ((NSNumber *)@[@4, @4, @4][(NSUInteger)section]).integerValue;
     return 5;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (_style == 0) return @[@"气泡圆角", @"圆角与类型", @"发送方气泡颜色", @"接收方气泡颜色"][(NSUInteger)section];
-    if (_style == 1) return @[@"列表圆角", @"间距与背景", @"边框"][(NSUInteger)section];
+    if (_visualStyle == 0) return @[@"气泡圆角", @"圆角与类型", @"发送方气泡颜色", @"接收方气泡颜色"][(NSUInteger)section];
+    if (_visualStyle == 1) return @[@"列表圆角", @"间距与背景", @"边框"][(NSUInteger)section];
     return ICCCornerModules()[(NSUInteger)section][1];
 }
 - (NSString *)keyForSection:(NSInteger)section row:(NSInteger)row {
-    if (_style == 0) {
+    if (_visualStyle == 0) {
         if (section == 0) return row == 0 ? ICCBubbleEnabledKey : ICCBubbleRadiusKey;
         if (section == 1) return row == 0 ? ICCBubbleRadiusKey : ICCBubbleKindsKey;
         if (section == 2) return row == 0 ? ICCBubbleSenderLightKey : ICCBubbleSenderDarkKey;
         return row == 0 ? ICCBubbleReceiverLightKey : ICCBubbleReceiverDarkKey;
     }
-    if (_style == 1) {
+    if (_visualStyle == 1) {
         if (section == 0) return @[ICCListEnabledKey, ICCListRadiusKey, ICCListMarginKey, ICCListBgLightKey][(NSUInteger)row];
         if (section == 1) return @[ICCListTopSpacingKey, ICCListNormalSpacingKey, ICCListBorderWidthKey, ICCListBgDarkKey][(NSUInteger)row];
         return @[ICCListBorderEnabledKey, ICCListBorderWidthKey, ICCListBorderLightKey, ICCListBorderDarkKey][(NSUInteger)row];
@@ -68,18 +68,18 @@ static char ICCVisualKeySlot;
         [ICCCornerEnabledPrefix stringByAppendingString:slug];
 }
 - (NSString *)displayKeyForSection:(NSInteger)section row:(NSInteger)row {
-    if (_style != 2) return [self keyForSection:section row:row];
+    if (_visualStyle != 2) return [self keyForSection:section row:row];
     NSString *slug = ICCCornerModules()[(NSUInteger)section][0];
     NSString *prefix = @[ICCCornerEnabledPrefix, ICCCornerRadiusPrefix, ICCCornerBorderPrefix,
                          ICCCornerBorderWidthPrefix, ICCCornerColorPrefix][(NSUInteger)row];
     return [prefix stringByAppendingString:slug];
 }
 - (NSString *)labelForSection:(NSInteger)section row:(NSInteger)row {
-    if (_style == 0) return @[@[@"启用气泡圆角", @"圆角半径"],
+    if (_visualStyle == 0) return @[@[@"启用气泡圆角", @"圆角半径"],
                               @[@"圆角半径", @"允许的消息类型"],
                               @[@"浅色模式颜色", @"深色模式颜色"],
                               @[@"浅色模式颜色", @"深色模式颜色"]][(NSUInteger)section][(NSUInteger)row];
-    if (_style == 1) return @[@[@"启用列表圆角", @"圆角半径", @"左右内收", @"浅色背景色"],
+    if (_visualStyle == 1) return @[@[@"启用列表圆角", @"圆角半径", @"左右内收", @"浅色背景色"],
                               @[@"置顶会话顶部间距", @"普通会话间距", @"边框宽度", @"深色背景色"],
                               @[@"启用边框", @"边框宽度", @"浅色边框色", @"深色边框色"]][(NSUInteger)section][(NSUInteger)row];
     return @[@"启用圆角", @"圆角半径", @"启用描边", @"描边宽度", @"描边颜色"][(NSUInteger)row];
