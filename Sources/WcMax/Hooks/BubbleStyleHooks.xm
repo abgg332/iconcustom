@@ -71,7 +71,7 @@ static void WCTrackBubbleCell(CommonMessageCellView *cell) {
     dispatch_once(&once, ^{
         cells = [NSHashTable weakObjectsHashTable];
         [[NSNotificationCenter defaultCenter] addObserverForName:WcMaxThemeMaterialDidChangeNotification
-            object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+            object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
             if (pending) return;
             pending = YES;
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -81,7 +81,7 @@ static void WCTrackBubbleCell(CommonMessageCellView *cell) {
                     @try {
                         [target updateStatus];
                         [target setNeedsLayout];
-                    } @catch (NSException *exception) {}
+                    } @catch (__unused NSException *exception) {}
                 }
             });
         }];
