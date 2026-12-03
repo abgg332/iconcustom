@@ -14,8 +14,10 @@ DYE = (ROOT / 'Sources/ICCDyeRuntime.m').read_text()
 HOOKS = (ROOT / 'Sources/WcMax/Hooks/ListCornerHooks.xm').read_text()
 INFRA = (ROOT / 'Sources/WcMax/WcMaxInfra.m').read_text()
 LISTS = (ROOT / 'Sources/ICCListCornerSettings.m').read_text()
-ROUND = (ROOT / 'Sources/ICCRoundRuntime.m').read_text()
-ROUNDS = (ROOT / 'Sources/ICCRoundSettings.m').read_text()
+CORNER = (ROOT / 'Sources/WcMax/Hooks/CornerHooks.xm').read_text()
+BUBBLE = (ROOT / 'Sources/WcMax/Hooks/BubbleStyleHooks.xm').read_text()
+GENUI = (ROOT / 'Sources/ICCGeneralCornerSettings.m').read_text()
+BUBUI = (ROOT / 'Sources/ICCBubbleCornerSettings.m').read_text()
 MAKE = (ROOT / 'Makefile').read_text()
 RUNTIME = (ROOT / 'Sources/ICCRuntime.m').read_text()
 PREFS = (ROOT / 'Sources/ICCPreferences.m').read_text()
@@ -71,8 +73,9 @@ class Model(unittest.TestCase):
             'Sources/ICCCoreRuntime.m', 'Sources/ICCExtraRuntime.m', 'Sources/ICCDyeRuntime.m',
             'Sources/WcMax/WcMaxInfra.m', 'Sources/WcMax/Hooks/ListCornerHooks.xm',
             'Sources/ICCRuntime.m', 'Sources/ICCPreferences.m', 'Sources/ICCSettings.m',
-            'Sources/ICCListCornerSettings.m', 'Sources/ICCRoundRuntime.m', 'Sources/ICCRoundSettings.m',
-            'Sources/ICCRegistration.m']))
+            'Sources/ICCListCornerSettings.m', 'Sources/ICCGeneralCornerSettings.m',
+            'Sources/ICCBubbleCornerSettings.m', 'Sources/ICCRegistration.m',
+            'Sources/WcMax/Hooks/CornerHooks.xm', 'Sources/WcMax/Hooks/BubbleStyleHooks.xm']))
 
     def test_scale_mapping_per_target(self):
         for key in ('friendScale', 'publicScale', 'toolbarScale', 'attachmentScale'):
@@ -125,7 +128,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(forbidden, combined)
 
     def test_ui_has_seven_sliders_and_master(self):
-        self.assertIn('return 7;', SETTINGS)
+        self.assertIn('return 8;', SETTINGS)
         self.assertIn('@[@"friendScale", @"publicScale", @"toolbarScale", @"attachmentScale"]', SETTINGS)
         self.assertIn('@[@"bottomScale", @"menuScale", @"globalScale"]', SETTINGS)
         for title in ('好友头像', '公众号头像', '聊天输入栏图标', '＋面板功能图标',
@@ -143,7 +146,7 @@ class Model(unittest.TestCase):
             self.assertNotIn(removed, SETTINGS)
 
     def test_single_registration_entry(self):
-        self.assertIn('@"DD的图标自定义", @"1.5.0", controllerName', REGISTRATION)
+        self.assertIn('@"DD的图标自定义", @"1.6.0", controllerName', REGISTRATION)
         self.assertEqual(REGISTRATION.count('registerControllerWithTitle:version:controller:'), 1)
 
     def test_dye_runtime_fail_closed(self):
@@ -200,7 +203,7 @@ class Model(unittest.TestCase):
     def test_predecessors_cannot_coexist(self):
         self.assertIn('Conflicts: com.zuotian.customiconsize, com.zuotian.iconsizeex', CONTROL)
         self.assertIn('Package: com.zuotian.iconcustom', CONTROL)
-        self.assertIn('Version: 1.5.0', CONTROL)
+        self.assertIn('Version: 1.6.0', CONTROL)
         self.assertIn('Name: DD的图标自定义', CONTROL)
 
     def test_legacy_values_are_imported_once(self):
@@ -218,22 +221,35 @@ class Model(unittest.TestCase):
             self.assertNotIn('ISEPreferences', text)
 
     def test_interface_corners_complete(self):
-        # 16 WeChat classes from the WCRefine feature list must be hooked.
-        for cls in ('MMInputToolView', 'MMMsgContentNavBar', 'MMMenuContentView', 'WCSearchBar',
-                    'MMGrowTextView', 'CommonMessageCellView', 'ImageMessageCellView', 'ChatTimeCellView',
-                    'EmoticonBoardView', 'MMFinderPivotLiveViewController', 'MMInputMsgReferView',
-                    'MMMsgCommonTipsView', 'WCTimeLineCellView', 'MMHeadImageView',
-                    'MMPageSheetProviderView', 'MMMultiMenuTableViewCell'):
-            self.assertIn('"' + cls + '"', ROUND)
-        self.assertIn('ICCRoundSpecs', ROUND)
-        self.assertIn('ICCRestoreLayer', ROUND)
-        self.assertIn('ICCRefreshRoundTargets', ROUND)
-        self.assertIn('ICCHookClass', ROUND)
-        self.assertIn('ICCRoundMasterKey', PREFS)
-        self.assertIn('ICCRoundSpecs(NULL)', ROUNDS)
-        self.assertIn('ICCRoundRuntimeStatus', RUNTIME)
-        self.assertIn('ICCStartRoundRuntime', RUNTIME)
-        self.assertIn('ICCRefreshRoundTargets', RUNTIME)
+        # 通用圆角：WcMax 原样 Hook，覆盖头像/搜索/左滑/相册/朋友圈/表情/工具栏/导航栏/输入框。
+        for cls in ('MMHeadImageView', 'FakeHeadImageView', 'WCSearchBar', 'MenuButton',
+                    'MMAssetView', 'WCImageView', 'WCImageFullScreenViewContainer', 'WCSNSNodeVideoView',
+                    'WCContentItemFinderView', 'MMEmoticonView', 'EmoticonViewWithPreview',
+                    'EmoticonCustomManageView', 'MMInputToolView', 'MMNewMsgContentNavBar',
+                    'MMMsgContentNavBar', 'MMGrowTextView', 'MMTransparentButton'):
+            self.assertIn('%hook ' + cls, CORNER)
+        self.assertIn('kAvatarCornerEnabled', CORNER)
+        self.assertIn('WcMaxIsForeignAppearanceView', CORNER)
+        self.assertIn('WCStyleCachedColor', CORNER)
+        # 气泡圆角：颜色 + 圆角 + 消息类型开关。
+        for cls in ('CommonMessageCellView', 'VoiceMessageCellView', 'VoIPBubbleMessageCellView'):
+            self.assertIn('%hook ' + cls, BUBBLE)
+        for key in ('kBubbleCornerEnabled', 'kBubbleCornerRadius', 'kBubbleSenderColorLight',
+                    'kBubbleReceiverColorDark', 'kBubbleEnableText', 'kBubbleEnableRedPacket'):
+            self.assertIn(key, BUBBLE)
+        self.assertIn('WcMaxThemeMaterialDidChangeNotification', BUBBLE)
+        # 设置页与 Hook 键一致。
+        for key in ('kAvatarCornerEnabled', 'kSearchCornerRadius', 'kSlideMenuCornerRadius',
+                    'kAlbumCornerRadius', 'kMomentsCornerRadius', 'kEmoticonCornerRadius',
+                    'kInputToolCornerRadius', 'kChatNavBarCornerRadius', 'kInputBoxCornerRadius'):
+            self.assertIn('@"' + key + '"', GENUI)
+        for key in ('kBubbleCornerEnabled', 'kBubbleSenderColorLight', 'kBubbleReceiverColorLight',
+                    'kBubbleSenderColorDark', 'kBubbleReceiverColorDark', 'kBubbleEnableText'):
+            self.assertIn('@"' + key + '"', BUBUI)
+        self.assertIn('ICCGeneralCornerController', SETTINGS)
+        self.assertIn('ICCBubbleCornerController', SETTINGS)
+        self.assertNotIn('ICCRound', RUNTIME)
+        self.assertNotIn('ICCRound', SETTINGS)
 
     def test_policy_header_compiles_and_passes(self):
         compiler = shutil.which('cc') or shutil.which('clang') or shutil.which('gcc')

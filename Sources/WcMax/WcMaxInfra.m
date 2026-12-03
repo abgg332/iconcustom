@@ -4,10 +4,13 @@
 #import "Hooks/WcMaxStyleColorCache.h"
 #import "Controllers/WcMaxAsyncNotification.h"
 #import "Controllers/WcMaxGroupCore.h"
+#import "Controllers/WcMaxMaterialStore.h"
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <string.h>
 #import <objc/runtime.h>
+
+NSString * const WcMaxThemeMaterialDidChangeNotification = @"WcMaxThemeMaterialDidChangeNotification";
 
 BOOL WcMaxImageIsHostExecutable(const char *path, const char *executable) {
     if (!path || !executable || !path[0] || !executable[0]) return NO;

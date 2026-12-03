@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           cd "$SOURCE_ROOT"
           gmake package THEOS_PACKAGE_SCHEME=roothide FINALPACKAGE=1 messages=yes 2>&1 | tee "$EVIDENCE/package.log"
-          deb=packages/com.zuotian.iconcustom_1.5.0_iphoneos-arm64e.deb
+          deb=packages/com.zuotian.iconcustom_1.6.0_iphoneos-arm64e.deb
           shopt -s nullglob
           debs=(packages/*.deb)
           test "${#debs[@]}" -eq 1
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: success()
         with:
-          name: DD的图标自定义-1.5.0-RootHide-${{ github.run_id }}-${{ github.run_attempt }}
+          name: DD的图标自定义-1.6.0-RootHide-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/iconcustom-release/*.deb
             ${{ env.EVIDENCE }}/**

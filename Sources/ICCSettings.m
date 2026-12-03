@@ -666,15 +666,15 @@
     });
 }
 - (void)scaleTrackingFinished:(__unused UISlider *)slider { [self preferencesChanged:nil]; }
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 7; }
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 8; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     NSInteger count = (NSInteger)[self keysForSection:section].count;
     if (section == 2) count += 1;
-    if (section == 4 || section == 5) return 1;
+    if (section == 4 || section == 5 || section == 6) return 1;
     return count > 0 ? count : 1;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"总开关", @"会话与列表", @"界面图标", @"SVG 图标染色", @"列表圆角（WcMax）", @"界面圆角", @"恢复默认"][section];
+    return @[@"总开关", @"会话与列表", @"界面图标", @"SVG 图标染色", @"列表圆角（WcMax）", @"通用圆角（WcMax）", @"气泡圆角（WcMax）", @"恢复默认"][section];
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSDictionary *values = ICCPreferenceValues();
@@ -723,8 +723,13 @@
         cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == 5) {
-        cell.textLabel.text = @"界面圆角";
-        cell.detailTextLabel.text = [values[ICCRoundMasterKey] boolValue] ? @"已启用" : @"未启用";
+        cell.textLabel.text = @"通用圆角";
+        cell.detailTextLabel.text = @"头像·搜索框·左滑菜单·相册·朋友圈·表情·工具栏·导航栏·输入框";
+        cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    } else if (indexPath.section == 6) {
+        cell.textLabel.text = @"气泡圆角";
+        cell.detailTextLabel.text = @"气泡颜色与圆角（浅色/深色、消息类型开关）";
         cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == 3) {
@@ -808,10 +813,14 @@
         return;
     }
     if (indexPath.section == 5) {
-        [self.navigationController pushViewController:[ICCRoundController new] animated:YES];
+        [self.navigationController pushViewController:[ICCGeneralCornerController new] animated:YES];
         return;
     }
-    if (indexPath.section != 6) return;
+    if (indexPath.section == 6) {
+        [self.navigationController pushViewController:[ICCBubbleCornerController new] animated:YES];
+        return;
+    }
+    if (indexPath.section != 7) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复默认设置？"
         message:@"将关闭本插件，并把七个比例恢复为 100%。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
